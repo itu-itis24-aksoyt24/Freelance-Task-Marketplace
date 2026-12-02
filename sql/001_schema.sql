@@ -1,4 +1,5 @@
 BEGIN;
+
 CREATE TABLE users (
  user_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  email VARCHAR(254) NOT NULL UNIQUE CHECK (email = lower(btrim(email)) AND email <> ''),
@@ -8,6 +9,19 @@ CREATE TABLE users (
  account_status VARCHAR(10) NOT NULL DEFAULT 'active' CHECK(account_status IN ('active','suspended')),
  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
+
+CREATE TABLE proposals (
+ proposal_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ task_id BIGINT NOT NULL REFERENCES tasks ON DELETE RESTRICT ON UPDATE RESTRICT,
+ freelancer_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+ proposed_amount NUMERIC(12,2) NOT NULL CHECK(proposed_amount>0 AND proposed_amount <> 'NaN'::numeric),
+ message TEXT NOT NULL CHECK(btrim(message)<>''), estimated_days INTEGER NOT NULL CHECK(estimated_days>0),
+ status VARCHAR(9) NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected','withdrawn')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(task_id,freelancer_id), UNIQUE(proposal_id,task_id), CHECK(updated_at>=created_at)
+);
+CREATE UNIQUE INDEX one_accepted_offer ON proposals(task_id) WHERE status='accepted';
+CREATE INDEX proposal_freelancer_idx ON proposals(freelancer_id,status);
 
 CREATE TABLE assignments (
  assignment_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -29,5 +43,25 @@ CREATE TABLE assignments (
  CHECK(completed_at IS NULL OR completed_at>=started_at),
  CHECK(cancelled_at IS NULL OR cancelled_at>=accepted_at)
 );
+
+CREATE TABLE assignment_events (
+ event_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ assignment_id BIGINT NOT NULL REFERENCES assignments ON DELETE RESTRICT ON UPDATE RESTRICT,
+ event_type VARCHAR(20) NOT NULL CHECK(event_type IN ('accepted','started','delivery','revision','completed','cancelled','payment_created','payment_paid','payment_cancelled')),
+ note TEXT CHECK(note IS NULL OR btrim(note)<>''),
+ delivery_url VARCHAR(2048) CHECK(delivery_url IS NULL OR delivery_url ~* '^https?://[^[:space:]]+$'),
+ related_delivery_id BIGINT UNIQUE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(event_id,assignment_id),
+ FOREIGN KEY(related_delivery_id,assignment_id) REFERENCES assignment_events(event_id,assignment_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+ CHECK((event_type IN ('revision','completed'))=(related_delivery_id IS NOT NULL)),
+ CHECK(related_delivery_id IS NULL OR related_delivery_id<event_id),
+ CHECK(event_type<>'revision' OR note IS NOT NULL),
+ CHECK(event_type<>'delivery' OR note IS NOT NULL OR delivery_url IS NOT NULL),
+ CHECK(event_type='delivery' OR delivery_url IS NULL)
+);
+CREATE UNIQUE INDEX one_terminal_or_initial_event ON assignment_events(assignment_id,event_type)
+ WHERE event_type NOT IN ('delivery','revision');
+CREATE INDEX event_timeline_idx ON assignment_events(assignment_id,event_id);
 
 COMMIT;
