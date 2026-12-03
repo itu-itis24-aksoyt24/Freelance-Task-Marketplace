@@ -21,7 +21,7 @@ CREATE TABLE proposals (
  UNIQUE(task_id,freelancer_id), UNIQUE(proposal_id,task_id), CHECK(updated_at>=created_at)
 );
 CREATE UNIQUE INDEX one_accepted_offer ON proposals(task_id) WHERE status='accepted';
-CREATE INDEX proposal_freelancer_idx ON proposals(freelancer_id,status);
+
 
 CREATE TABLE assignments (
  assignment_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -62,6 +62,17 @@ CREATE TABLE assignment_events (
 );
 CREATE UNIQUE INDEX one_terminal_or_initial_event ON assignment_events(assignment_id,event_type)
  WHERE event_type NOT IN ('delivery','revision');
-CREATE INDEX event_timeline_idx ON assignment_events(assignment_id,event_id);
 
+
+CREATE INDEX tasks_owner_idx ON tasks(owner_id);
+CREATE INDEX task_search_date_idx ON tasks(status,is_hidden,category_id,published_at,task_id);
+CREATE INDEX task_search_budget_idx ON tasks(status,is_hidden,budget,task_id);
+CREATE INDEX proposal_freelancer_idx ON proposals(freelancer_id,status);
+CREATE INDEX event_timeline_idx ON assignment_events(assignment_id,event_id);
+CREATE INDEX reviews_recipient_idx ON reviews(reviewee_id);
+CREATE INDEX reports_reporter_idx ON reports(reporter_id);
+CREATE INDEX reports_queue_idx ON reports(status,created_at);
+CREATE INDEX reports_user_target_idx ON reports(target_user_id);
+CREATE INDEX reports_task_target_idx ON reports(target_task_id);
+CREATE INDEX action_report_idx ON moderation_actions(report_id,action_id);
 COMMIT;
