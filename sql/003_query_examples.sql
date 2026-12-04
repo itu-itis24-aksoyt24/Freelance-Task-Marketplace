@@ -21,3 +21,21 @@ FROM assignments a JOIN tasks t USING(task_id) JOIN proposals p ON p.proposal_id
 LEFT JOIN latest l ON l.assignment_id=a.assignment_id AND l.rn=1
 LEFT JOIN revisions r ON r.assignment_id=a.assignment_id
 WHERE a.assignment_id=1 AND 1 IN (t.owner_id,p.freelancer_id);
+
+-- Q03 Suleyman: available tasks and offer counts, newest first.
+SELECT t.task_id,t.title,t.budget,c.name,COALESCE(p.offer_count,0) AS offer_count
+FROM tasks t JOIN categories c USING(category_id)
+LEFT JOIN (SELECT task_id,COUNT(*) AS offer_count FROM proposals WHERE status='pending' GROUP BY task_id) p USING(task_id)
+WHERE t.status='open' AND NOT t.is_hidden AND t.deadline>clock_timestamp()
+
+ORDER BY t.published_at DESC,t.task_id DESC LIMIT 20;
+
+-- Q04 Erdem: rejected bidders do NOT join someone else's assignment.
+SELECT 'client' AS activity_role,t.task_id,t.title,NULL::bigint AS proposal_id,
+       a.assignment_id,a.status AS assignment_status,a.payment_status
+FROM tasks t LEFT JOIN assignments a USING(task_id) WHERE t.owner_id=1
+UNION ALL
+SELECT 'freelancer',t.task_id,t.title,p.proposal_id,a.assignment_id,a.status,a.payment_status
+FROM proposals p JOIN tasks t USING(task_id)
+LEFT JOIN assignments a ON a.proposal_id=p.proposal_id
+WHERE p.freelancer_id=1;
