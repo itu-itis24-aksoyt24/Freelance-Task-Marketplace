@@ -106,6 +106,27 @@ CREATE TABLE reviews (
 );
 
 
+CREATE TABLE reports (
+ report_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ reporter_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+ target_user_id BIGINT REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+ target_task_id BIGINT REFERENCES tasks ON DELETE RESTRICT ON UPDATE RESTRICT,
+ reason TEXT NOT NULL CHECK(btrim(reason)<>''),
+ status VARCHAR(8) NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ CHECK((target_user_id IS NOT NULL)<>(target_task_id IS NOT NULL))
+);
+
+CREATE TABLE moderation_actions (
+ action_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ report_id BIGINT NOT NULL REFERENCES reports ON DELETE RESTRICT ON UPDATE RESTRICT,
+ admin_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+ action_type VARCHAR(10) NOT NULL CHECK(action_type IN ('dismiss','hide','restore','suspend','reactivate')),
+ reason TEXT NOT NULL CHECK(btrim(reason)<>''), created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+
+
 CREATE INDEX tasks_owner_idx ON tasks(owner_id);
 CREATE INDEX task_search_date_idx ON tasks(status,is_hidden,category_id,published_at,task_id);
 CREATE INDEX task_search_budget_idx ON tasks(status,is_hidden,budget,task_id);
