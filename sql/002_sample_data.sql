@@ -53,6 +53,18 @@ OVERRIDING SYSTEM VALUE VALUES
 (9,2,'accepted',NULL,NULL,NULL,CURRENT_TIMESTAMP - INTERVAL '15 days'),
 (10,2,'payment_created',NULL,NULL,NULL,CURRENT_TIMESTAMP - INTERVAL '15 days');
 
+INSERT INTO profile_entries(entry_id,user_id,entry_type,label,url)
+OVERRIDING SYSTEM VALUE VALUES
+(1,2,'skill','Translation',NULL),
+(2,2,'portfolio','Selected translations','https://example.com/portfolio'),
+(3,4,'skill','English communication',NULL),
+(4,1,'skill','Data analysis',NULL);
+
+INSERT INTO reviews(review_id,assignment_id,reviewer_id,reviewee_id,rating,review_text,created_at)
+OVERRIDING SYSTEM VALUE VALUES
+(1,1,1,2,5,'Clear delivery and prompt revisions.',CURRENT_TIMESTAMP - INTERVAL '10 days'),
+(2,1,2,1,4,'Clear brief and helpful feedback.',CURRENT_TIMESTAMP - INTERVAL '10 days');
+
 
 
 SELECT setval(pg_get_serial_sequence('users','user_id'), (SELECT MAX(user_id) FROM users));
