@@ -9,6 +9,28 @@ CREATE TABLE users (
  account_status VARCHAR(10) NOT NULL DEFAULT 'active' CHECK(account_status IN ('active','suspended')),
  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
+CREATE TABLE categories (
+ category_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ name VARCHAR(80) NOT NULL CHECK(name=btrim(name) AND name<>''),
+ is_active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+CREATE UNIQUE INDEX categories_name_uq ON categories(lower(name));
+CREATE TABLE tasks (
+ task_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ owner_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+ category_id BIGINT NOT NULL REFERENCES categories ON DELETE RESTRICT ON UPDATE RESTRICT,
+ title VARCHAR(160) NOT NULL CHECK(btrim(title)<>''), description TEXT NOT NULL CHECK(btrim(description)<>''),
+ budget NUMERIC(12,2) NOT NULL CHECK(budget>0 AND budget <> 'NaN'::numeric),
+ deadline TIMESTAMPTZ NOT NULL,
+ status VARCHAR(8) NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','open','closed','assigned')),
+ is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), published_at TIMESTAMPTZ,
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ CHECK(deadline>created_at), CHECK(updated_at>=created_at),
+ CHECK((status='draft' AND published_at IS NULL) OR
+       (status IN ('open','assigned') AND published_at IS NOT NULL) OR status='closed'),
+ CHECK(published_at IS NULL OR published_at>=created_at)
+);
 
 CREATE TABLE proposals (
  proposal_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
