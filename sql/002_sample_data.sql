@@ -66,6 +66,18 @@ OVERRIDING SYSTEM VALUE VALUES
 (2,1,2,1,4,'Clear brief and helpful feedback.',CURRENT_TIMESTAMP - INTERVAL '10 days');
 
 
+INSERT INTO reports(report_id,reporter_id,target_user_id,target_task_id,reason,status,created_at)
+OVERRIDING SYSTEM VALUE VALUES
+(1,4,NULL,6,'The scope of this listing is unclear.','resolved',CURRENT_TIMESTAMP - INTERVAL '3 days'),
+(2,2,NULL,1,'Please clarify the brochure length.','open',CURRENT_TIMESTAMP - INTERVAL '2 days'),
+(3,4,NULL,1,'Please clarify the required translation format.','open',CURRENT_TIMESTAMP - INTERVAL '1 day'),
+(4,3,5,NULL,'Please check whether this is a duplicate account.','resolved',CURRENT_TIMESTAMP - INTERVAL '3 days');
+
+INSERT INTO moderation_actions(action_id,report_id,admin_id,action_type,reason,created_at)
+OVERRIDING SYSTEM VALUE VALUES
+(1,1,6,'hide','Hide the listing until its scope is clarified.',CURRENT_TIMESTAMP - INTERVAL '2 days'),
+(2,4,6,'dismiss','No duplicate account was found.',CURRENT_TIMESTAMP - INTERVAL '2 days');
+
 
 SELECT setval(pg_get_serial_sequence('users','user_id'), (SELECT MAX(user_id) FROM users));
 SELECT setval(pg_get_serial_sequence('categories','category_id'), (SELECT MAX(category_id) FROM categories));
