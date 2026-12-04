@@ -39,3 +39,15 @@ SELECT 'freelancer',t.task_id,t.title,p.proposal_id,a.assignment_id,a.status,a.p
 FROM proposals p JOIN tasks t USING(task_id)
 LEFT JOIN assignments a ON a.proposal_id=p.proposal_id
 WHERE p.freelancer_id=1;
+
+-- Q05 Baris: moderator report queue. Run locally as the trusted demo operator.
+-- A future web route must enforce active-administrator authorization.
+SELECT r.report_id,r.reason,r.reporter_id,r.target_user_id,r.target_task_id,
+ (SELECT COUNT(*) FROM reports older WHERE older.report_id<r.report_id AND
+  ((r.target_user_id IS NOT NULL AND older.target_user_id=r.target_user_id) OR
+   (r.target_task_id IS NOT NULL AND older.target_task_id=r.target_task_id))) AS earlier_reports,
+ (SELECT m.action_type FROM moderation_actions m JOIN reports r2 USING(report_id)
+  WHERE (r.target_user_id IS NOT NULL AND r2.target_user_id=r.target_user_id) OR
+        (r.target_task_id IS NOT NULL AND r2.target_task_id=r.target_task_id)
+  ORDER BY m.action_id DESC LIMIT 1) AS latest_target_action
+FROM reports r WHERE r.status='open' ORDER BY r.created_at,r.report_id;
