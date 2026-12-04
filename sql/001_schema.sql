@@ -85,6 +85,26 @@ CREATE TABLE assignment_events (
 CREATE UNIQUE INDEX one_terminal_or_initial_event ON assignment_events(assignment_id,event_type)
  WHERE event_type NOT IN ('delivery','revision');
 
+CREATE TABLE profile_entries (
+ entry_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ user_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+ entry_type VARCHAR(9) NOT NULL CHECK(entry_type IN ('skill','portfolio')),
+ label VARCHAR(120) NOT NULL CHECK(label=btrim(label) AND label<>''),
+ url VARCHAR(2048), created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ CHECK((entry_type='skill' AND url IS NULL) OR
+       (entry_type='portfolio' AND url IS NOT NULL AND url ~* '^https?://[^[:space:]]+$'))
+);
+CREATE UNIQUE INDEX profile_entry_label_uq ON profile_entries(user_id,entry_type,lower(label));
+CREATE TABLE reviews (
+ review_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ assignment_id BIGINT NOT NULL REFERENCES assignments ON DELETE RESTRICT ON UPDATE RESTRICT,
+ reviewer_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+ reviewee_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+ rating SMALLINT NOT NULL CHECK(rating BETWEEN 1 AND 5), review_text TEXT NOT NULL CHECK(btrim(review_text)<>''),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(assignment_id,reviewer_id), CHECK(reviewer_id<>reviewee_id)
+);
+
 
 CREATE INDEX tasks_owner_idx ON tasks(owner_id);
 CREATE INDEX task_search_date_idx ON tasks(status,is_hidden,category_id,published_at,task_id);
