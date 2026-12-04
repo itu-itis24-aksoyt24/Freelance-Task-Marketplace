@@ -9,6 +9,20 @@ OVERRIDING SYSTEM VALUE VALUES
 (5,'secondclient@example.com','pbkdf2:sha256:600000$querycrewfixture$ca465600b659a37061b7fc45ebb91e10874b4bcf62cbb192870da38a5ab19310','Arda Can',false,CURRENT_TIMESTAMP - INTERVAL '60 days'),
 (6,'admin@example.com','pbkdf2:sha256:600000$querycrewfixture$ca465600b659a37061b7fc45ebb91e10874b4bcf62cbb192870da38a5ab19310','Demo Moderator',true,CURRENT_TIMESTAMP - INTERVAL '60 days');
 
+INSERT INTO categories(category_id,name) OVERRIDING SYSTEM VALUE VALUES
+(1,'Translation'), (2,'Web Development'), (3,'Data Analysis');
+
+INSERT INTO tasks(task_id,owner_id,category_id,title,description,budget,deadline,status,
+                  is_hidden,created_at,published_at,updated_at)
+OVERRIDING SYSTEM VALUE VALUES
+(1,1,1,'Translate a museum brochure','Translate a two-page brochure into English.',1000,CURRENT_TIMESTAMP + INTERVAL '30 days','open',false,CURRENT_TIMESTAMP - INTERVAL '20 days',CURRENT_TIMESTAMP - INTERVAL '19 days',CURRENT_TIMESTAMP),
+(2,1,2,'Build a bakery landing page','Create a simple page with opening hours and menu.',2000,CURRENT_TIMESTAMP + INTERVAL '30 days','open',false,CURRENT_TIMESTAMP - INTERVAL '20 days',CURRENT_TIMESTAMP - INTERVAL '18 days',CURRENT_TIMESTAMP),
+(3,3,3,'Summarize a survey','Prepare a short summary of anonymized responses.',1500,CURRENT_TIMESTAMP + INTERVAL '30 days','open',false,CURRENT_TIMESTAMP - INTERVAL '20 days',CURRENT_TIMESTAMP - INTERVAL '17 days',CURRENT_TIMESTAMP),
+(4,1,1,'Localize a restaurant menu','Translate menu items and allergy notes.',1200,CURRENT_TIMESTAMP + INTERVAL '30 days','assigned',false,CURRENT_TIMESTAMP - INTERVAL '20 days',CURRENT_TIMESTAMP - INTERVAL '19 days',CURRENT_TIMESTAMP),
+(5,1,2,'Create a tutoring website','Prepare an introductory tutoring website.',2500,CURRENT_TIMESTAMP + INTERVAL '30 days','assigned',false,CURRENT_TIMESTAMP - INTERVAL '20 days',CURRENT_TIMESTAMP - INTERVAL '19 days',CURRENT_TIMESTAMP),
+(6,5,1,'Unclear translation request','A listing hidden pending clarification.',800,CURRENT_TIMESTAMP + INTERVAL '30 days','open',true,CURRENT_TIMESTAMP - INTERVAL '20 days',CURRENT_TIMESTAMP - INTERVAL '19 days',CURRENT_TIMESTAMP);
+
+
 INSERT INTO proposals(proposal_id,task_id,freelancer_id,proposed_amount,message,estimated_days,status,created_at,updated_at)
 OVERRIDING SYSTEM VALUE VALUES
 (1,1,2,900,'I can provide a carefully reviewed translation.',3,'pending',CURRENT_TIMESTAMP - INTERVAL '18 days',CURRENT_TIMESTAMP),
