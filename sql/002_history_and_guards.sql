@@ -54,6 +54,36 @@ CREATE TRIGGER task_preserve BEFORE UPDATE ON tasks FOR EACH ROW EXECUTE FUNCTIO
 CREATE TRIGGER proposal_preserve BEFORE UPDATE ON proposals FOR EACH ROW EXECUTE FUNCTION preserve_references();
 CREATE TRIGGER assignment_preserve BEFORE UPDATE ON assignments FOR EACH ROW EXECUTE FUNCTION preserve_references();
 CREATE TRIGGER report_preserve BEFORE UPDATE ON reports FOR EACH ROW EXECUTE FUNCTION preserve_references();
+
+CREATE FUNCTION validate_assignment_event() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE client_id bigint; worker_id bigint; previous_state text; previous_time timestamptz;
+        latest_delivery bigint; acceptance_time timestamptz;
+BEGIN
+    SELECT t.owner_id,p.freelancer_id,a.accepted_at INTO client_id,worker_id,acceptance_time
+    FROM assignments a JOIN tasks t USING(task_id) JOIN proposals p ON p.proposal_id=a.proposal_id
+    WHERE a.assignment_id=NEW.assignment_id FOR UPDATE OF a;
+    IF NOT FOUND THEN RETURN NEW; END IF; -- FK produces the missing-parent error.
+    IF NEW.actor_id<>(CASE WHEN NEW.event_type IN ('started','delivery') THEN worker_id ELSE client_id END) THEN
+        RAISE EXCEPTION 'Event actor is not the required participant' USING ERRCODE='23514'; END IF;
+    SELECT new_state INTO previous_state FROM assignment_events
+    WHERE assignment_id=NEW.assignment_id AND (event_type LIKE 'payment_%')=(NEW.event_type LIKE 'payment_%')
+    ORDER BY event_id DESC LIMIT 1;
+    IF NEW.old_state IS DISTINCT FROM previous_state THEN
+        RAISE EXCEPTION 'History transition does not continue the stream' USING ERRCODE='23514'; END IF;
+    SELECT created_at INTO previous_time FROM assignment_events
+    WHERE assignment_id=NEW.assignment_id ORDER BY event_id DESC LIMIT 1;
+    IF NEW.created_at<acceptance_time OR NEW.created_at<previous_time THEN
+        RAISE EXCEPTION 'Event time goes backwards' USING ERRCODE='23514'; END IF;
+    IF NEW.event_type IN ('revision','completed') THEN
+        SELECT event_id INTO latest_delivery FROM assignment_events
+        WHERE assignment_id=NEW.assignment_id AND event_type='delivery' ORDER BY event_id DESC LIMIT 1;
+        IF latest_delivery IS NULL OR NEW.related_delivery_id IS DISTINCT FROM latest_delivery THEN
+            RAISE EXCEPTION 'Decision must reference latest delivery' USING ERRCODE='23514'; END IF;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER event_validate BEFORE INSERT ON assignment_events FOR EACH ROW EXECUTE FUNCTION validate_assignment_event();
+
 CREATE FUNCTION validate_review() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE client_id bigint; worker_id bigint; work_status text; completion_time timestamptz;
 BEGIN
