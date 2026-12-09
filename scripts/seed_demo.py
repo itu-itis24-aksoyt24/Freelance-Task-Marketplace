@@ -44,31 +44,3 @@ def seed(dsn=None, cursor=None):
             )
             for key, name, admin in people
         }
-        categories = [
-            insert("INSERT INTO categories(name) VALUES(%s)", (name,))
-            for name in ["Translation", "Web Development", "Graphic Design", "Data Analysis"]
-        ]
-        titles = [
-            "Translate a museum brochure", "Build a bakery landing page", "Design a community logo", "Clean a survey dataset",
-            "Translate a student handbook", "Create an event poster", "Localize a restaurant menu", "Create a tutoring website",
-            "Prepare a sales dashboard", "Design a podcast cover", "Translate an exhibition guide", "Draft a club website",
-            "Unpublished photography brief", "Closed newsletter layout", "Hidden misleading listing",
-        ]
-        states = ["open"] * 6 + ["completed", "completed", "accepted", "in_progress", "submitted", "cancelled", "draft", "closed", "open"]
-        taskids = []
-        assignmentids = []
-        for i, (title, state) in enumerate(zip(titles, states)):
-            lifecycle = state in ("completed", "accepted", "in_progress", "submitted", "cancelled")
-            taskstate = "closed" if state == "cancelled" else ("assigned" if lifecycle else state)
-            created = past + timedelta(hours=i)
-            published = None if state in ("draft", "closed") else created + timedelta(hours=1)
-            task = insert(
-                """INSERT INTO tasks(owner_id,category_id,title,description,budget,deadline,status,
-                        is_hidden,created_at,published_at,updated_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (
-                    u["client"], categories[[0, 1, 2, 3, 0, 2, 0, 1, 3, 2, 0, 1, 2, 2, 1][i]], title,
-                    "Provide the agreed deliverable and a short explanation of the work.", 1000 + i * 100, now + timedelta(days=30 + i),
-                    taskstate, i == 14, created, published, now,
-                ),
-            )
-            taskids.append(task)        

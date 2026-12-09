@@ -1,28 +1,27 @@
 # Tables: tasks, categories. User 4 creates a draft in category 3.
-from datetime import datetime
-from app.members.common import active, text, amount
-from app.services.acceptance import RuleViolation
+from db import connect
 
-
-def create_draft(cur, actor_id, category_id, title, description, budget, deadline):
-    active(cur, actor_id)
-    title, description = text(title, "Title", 160), text(description, "Description", 10000)
-    budget = amount(budget)
-    if not isinstance(deadline, datetime) or deadline.tzinfo is None or deadline.utcoffset() is None:
-        raise RuleViolation("Deadline must include a timezone.")
-    cur.execute("SELECT is_active FROM categories WHERE category_id=%s FOR SHARE", (category_id,))
-    category = cur.fetchone()
-    cur.execute("SELECT clock_timestamp() AS now")
-    if not category or not category["is_active"] or deadline <= cur.fetchone()["now"]:
-        raise RuleViolation("Choose an active category and a future deadline.")
-    cur.execute(
-        """INSERT INTO tasks(owner_id,category_id,title,description,budget,deadline)
-                   VALUES(%s,%s,%s,%s,%s,%s) RETURNING *""",
-        (actor_id, category_id, title, description, budget, deadline),
-    )
-    return cur.fetchone()
-
-
-def read_categories(cur):
-    cur.execute("SELECT category_id,name FROM categories WHERE is_active ORDER BY name")
-    return cur.fetchall()
+conn = connect()
+cur = conn.cursor()
+try:
+    cur.execute("SELECT category_id, name FROM categories WHERE is_active ORDER BY category_id")
+    print("Active categories (ID, name):")
+    for row in cur.fetchall():
+        print(row)
+    cur.execute("""
+        INSERT INTO tasks(owner_id, category_id, title, description, budget, deadline)
+        SELECT u.user_id, c.category_id, %s, %s, %s, CURRENT_TIMESTAMP + INTERVAL '14 days'
+        FROM users u CROSS JOIN categories c
+        WHERE u.user_id = %s AND u.account_status = 'active'
+          AND c.category_id = %s AND c.is_active
+        RETURNING task_id, title, status
+    """, ("Analyze a student survey", "Summarize the anonymized survey responses.", "1200.00", 4, 3))
+    print("Created draft:", cur.fetchone())
+    conn.commit()
+    print("Committed successfully.")
+except Exception:
+    conn.rollback()
+    raise
+finally:
+    cur.close()
+    conn.close()

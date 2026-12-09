@@ -39,29 +39,3 @@ def seed_m3(dsn=None):
                     "INSERT INTO profile_entries(user_id,entry_type,label,url) VALUES(%s,'portfolio','Selected work','https://example.com/portfolio')",
                     (uid,),
                 )
-        for name in ["Writing and Editing", "Presentation Design"]:
-            cur.execute("INSERT INTO categories(name) VALUES(%s)", (name,))
-        cur.execute("SELECT category_id FROM categories ORDER BY category_id")
-        categories = [r["category_id"] for r in cur.fetchall()]
-        briefs = [
-            ("Translate a community newsletter", "Translate the 800-word newsletter into English.", 0),
-            ("Build a tutor contact page", "Create a responsive page with contact information.", 1),
-            ("Design a book club poster", "Produce a printable poster and a web preview.", 2),
-            ("Summarize workshop feedback", "Clean anonymous feedback and summarize key findings.", 3),
-            ("Proofread an exhibition guide", "Edit spelling and consistency in a short visitor guide.", 4),
-            ("Prepare a science presentation", "Turn the supplied outline into twelve clear slides.", 5),
-        ]
-        scenarios = ["pending", "held", "in_progress", "submitted", "completed", "refunded", "cancelled", "revision"]
-        task_ids = []
-        for i in range(60):
-            owner = users[i % 24]
-            worker = users[(i + 1) % 24]
-            rival = users[(i + 2) % 24]
-            title, brief, category = briefs[i % len(briefs)]
-            task = suleyman.create_draft(
-                cur, owner, categories[category], f"{title} — brief {i+1}", brief, 500 + 50 * i,
-                datetime.now(timezone.utc) + timedelta(days=30),
-            )
-            tid = task["task_id"]
-            task_ids.append(tid)
-            task_change(cur, owner, tid, "publish", {})
