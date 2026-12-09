@@ -69,20 +69,30 @@ CREATE TABLE assignments (
 );
 
 CREATE TABLE assignment_events (
- event_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
- assignment_id BIGINT NOT NULL REFERENCES assignments ON DELETE RESTRICT ON UPDATE RESTRICT,
- event_type VARCHAR(20) NOT NULL CHECK(event_type IN ('accepted','started','delivery','revision','completed','cancelled','payment_created','payment_paid','payment_cancelled')),
- note TEXT CHECK(note IS NULL OR btrim(note)<>''),
- delivery_url VARCHAR(2048) CHECK(delivery_url IS NULL OR delivery_url ~* '^https?://[^[:space:]]+$'),
- related_delivery_id BIGINT UNIQUE,
- created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
- UNIQUE(event_id,assignment_id),
- FOREIGN KEY(related_delivery_id,assignment_id) REFERENCES assignment_events(event_id,assignment_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
- CHECK((event_type IN ('revision','completed'))=(related_delivery_id IS NOT NULL)),
- CHECK(related_delivery_id IS NULL OR related_delivery_id<event_id),
- CHECK(event_type<>'revision' OR note IS NOT NULL),
- CHECK(event_type<>'delivery' OR note IS NOT NULL OR delivery_url IS NOT NULL),
- CHECK(event_type='delivery' OR delivery_url IS NULL)
+    event_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    assignment_id BIGINT NOT NULL REFERENCES assignments ON DELETE RESTRICT ON UPDATE RESTRICT,
+    event_type VARCHAR(20) NOT NULL CHECK(event_type IN ('accepted','started','delivery','revision','completed','cancelled','payment_created','payment_held','payment_paid','payment_cancelled','payment_refunded')),
+    actor_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+    old_state VARCHAR(12), new_state VARCHAR(12) NOT NULL,
+    CHECK((event_type='accepted' AND old_state IS NULL AND new_state='accepted') OR
+       (event_type='payment_created' AND old_state IS NULL AND new_state='pending') OR
+       (old_state IS NOT NULL AND (event_type,old_state,new_state) IN (
+        ('started','accepted','in_progress'), ('delivery','in_progress','submitted'),
+        ('revision','submitted','in_progress'), ('completed','submitted','completed'),
+        ('cancelled','accepted','cancelled'), ('payment_held','pending','held'),
+        ('payment_paid','held','paid'), ('payment_cancelled','pending','cancelled'),
+        ('payment_refunded','held','refunded')))),
+    note TEXT CHECK(note IS NULL OR btrim(note)<>''),
+    delivery_url VARCHAR(2048) CHECK(delivery_url IS NULL OR delivery_url ~* '^https?://[^[:space:]]+$'),
+    related_delivery_id BIGINT UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE(event_id,assignment_id),
+    FOREIGN KEY(related_delivery_id,assignment_id) REFERENCES assignment_events(event_id,assignment_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CHECK((event_type IN ('revision','completed'))=(related_delivery_id IS NOT NULL)),
+    CHECK(related_delivery_id IS NULL OR related_delivery_id<event_id),
+    CHECK(event_type<>'revision' OR note IS NOT NULL),
+    CHECK(event_type<>'delivery' OR note IS NOT NULL OR delivery_url IS NOT NULL),
+    CHECK(event_type='delivery' OR delivery_url IS NULL)
 );
 CREATE UNIQUE INDEX one_terminal_or_initial_event ON assignment_events(assignment_id,event_type)
  WHERE event_type NOT IN ('delivery','revision');
