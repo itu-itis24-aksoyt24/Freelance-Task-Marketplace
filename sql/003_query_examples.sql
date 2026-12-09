@@ -8,19 +8,27 @@ WHERE t.task_id=%(task_id)s AND t.owner_id=%(user_id)s AND p.status='pending'
 ORDER BY p.proposed_amount,p.proposal_id;
 
 
--- Q02 Koray: assignment 1, viewed as participant 1; latest workflow event.
+-- Q02 Koray: authorized assignment summary and latest workflow event.
 WITH latest AS (
- SELECT assignment_id,event_id,event_type,created_at,
+    SELECT assignment_id,event_id,event_type,created_at,
         ROW_NUMBER() OVER(PARTITION BY assignment_id ORDER BY event_id DESC) AS rn
- FROM assignment_events WHERE event_type NOT IN ('payment_created','payment_paid','payment_cancelled')),
+    FROM assignment_events WHERE event_type NOT LIKE 'payment_%%'),
 revisions AS (SELECT assignment_id,COUNT(*) AS revision_count FROM assignment_events
- WHERE event_type='revision' GROUP BY assignment_id)
+    WHERE event_type='revision' GROUP BY assignment_id)
 SELECT a.assignment_id,a.status,a.payment_status,l.event_type,l.created_at,
-       COALESCE(r.revision_count,0) AS revision_count
+       COALESCE(r.revision_count,0) AS revision_count,
+       CASE WHEN a.status='accepted' AND a.payment_status='pending' THEN 'Client funding'
+            WHEN a.status='accepted' THEN 'Freelancer start'
+            WHEN a.status='in_progress' THEN 'Freelancer delivery'
+            WHEN a.status='submitted' THEN 'Client review'
+            ELSE 'No further work action' END AS next_action
 FROM assignments a JOIN tasks t USING(task_id) JOIN proposals p ON p.proposal_id=a.proposal_id
 LEFT JOIN latest l ON l.assignment_id=a.assignment_id AND l.rn=1
 LEFT JOIN revisions r ON r.assignment_id=a.assignment_id
-WHERE a.assignment_id=1 AND 1 IN (t.owner_id,p.freelancer_id);
+WHERE a.assignment_id=%(assignment_id)s AND %(user_id)s IN (t.owner_id,p.freelancer_id);
+-- For full authorized history: apply the SAME participant predicate when joining
+-- assignment_history; order by event_id. A view alone is not access control.
+
 
 -- Q03 Suleyman: available tasks and offer counts, newest first.
 SELECT t.task_id,t.title,t.budget,c.name,COALESCE(p.offer_count,0) AS offer_count
