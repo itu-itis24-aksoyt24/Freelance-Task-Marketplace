@@ -71,4 +71,57 @@ def seed(dsn=None, cursor=None):
                     taskstate, i == 14, created, published, now,
                 ),
             )
-            taskids.append(task)        
+            taskids.append(task)   
+            if state in ("draft", "closed") or i == 14:
+                continue
+            offers = []
+            for j, worker in enumerate(["freelancer", "other"]):
+                offers.append(
+                    insert(
+                        """INSERT INTO proposals(task_id,freelancer_id,proposed_amount,message,estimated_days,
+                                    status,created_at,updated_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+                        (
+                            task, u[worker], 900 + i * 100 + j * 50, "I can deliver this work with a documented review.", 3 + j,
+                            ("accepted" if j == 0 else "rejected") if lifecycle else "pending", created + timedelta(hours=2 + j), now,
+                        ),
+                    )
+                )
+            if not lifecycle:
+                continue
+            accepted = created + timedelta(days=1)
+            started = accepted + timedelta(days=1) if state not in ("accepted", "cancelled") else None
+            completed = accepted + timedelta(days=4) if state == "completed" else None
+            cancelled = accepted + timedelta(hours=4) if state == "cancelled" else None
+            payment = "paid" if completed else ("refunded" if cancelled else ("held" if started else "pending"))
+            a = insert(
+                """INSERT INTO assignments(task_id,proposal_id,agreed_amount,agreed_duration_days,status,payment_status,
+                      accepted_at,started_at,completed_at,cancelled_at) VALUES(%s,%s,%s,3,%s,%s,%s,%s,%s,%s)""",
+                (task, offers[0], 900 + i * 100, state, payment, accepted, started, completed, cancelled),
+            )
+            assignmentids.append(a)
+
+            def event(kind, time, note=None, related=None, url=None):
+                actor = u["freelancer"] if kind in ("started", "delivery") else u["client"]
+                return append_event(cur, a, actor, kind, note=note, related_delivery_id=related, delivery_url=url, created_at=time)
+
+            event("accepted", accepted)
+            event("payment_created", accepted)
+            if payment in ("held", "paid", "refunded"):
+                event("payment_held", accepted + timedelta(hours=1))
+            if started:
+                event("started", started)
+            if state in ("submitted", "completed"):
+                d = event(
+                    "delivery", accepted + timedelta(days=2), "Initial deliverable attached as a demonstration link.",
+                    url="https://example.com/delivery",
+                )
+                if i == 6:
+                    event("revision", accepted + timedelta(days=2, hours=2), "Please correct the final heading.", d)
+                    d = event("delivery", accepted + timedelta(days=3), "Revised final heading.", url="https://example.com/revised")
+                if completed:
+                    event("completed", completed, related=d)
+            if payment == "paid":
+                event("payment_paid", completed)
+            if cancelled:
+                event("cancelled", cancelled)
+                event("payment_refunded", cancelled)
