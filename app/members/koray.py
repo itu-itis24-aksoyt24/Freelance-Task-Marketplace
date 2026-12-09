@@ -1,36 +1,38 @@
+"""Assigned tables: proposals, assignment_events. Prepared reference."""
 
-from db import connect
+from app.members.common import active, text, amount
+from app.services.acceptance import RuleViolation
 
-conn = connect()
-cur = conn.cursor()
-try:
-    cur.execute("""
-        INSERT INTO proposals(task_id, freelancer_id, proposed_amount, estimated_days, message)
-        SELECT t.task_id, u.user_id, %s, %s, %s
-        FROM tasks t CROSS JOIN users u
-        WHERE t.task_id = %s AND u.user_id = %s
-          AND u.account_status = 'active' AND t.owner_id <> u.user_id
-          AND t.status = 'open' AND NOT t.is_hidden AND t.deadline > CURRENT_TIMESTAMP
-        ON CONFLICT (task_id, freelancer_id) DO NOTHING
-        RETURNING proposal_id, proposed_amount, status
-    """, ("850.00", 3, "I can translate and proofread this brochure.", 1, 4))
-    row = cur.fetchone()
-    if row is None:
-        print("No new offer: it already exists or the task/account is unavailable.")
-    else:
-        print("Created proposal:", row)
-    cur.execute("""
-        SELECT event_id, event_type, note FROM assignment_events
-        WHERE assignment_id = %s ORDER BY event_id
-    """, (1,))
-    print("Assignment 1 events (ID, type, note):")
-    for row in cur.fetchall():
-        print(row)
-    conn.commit()
-    print("Committed successfully.")
-except Exception:
-    conn.rollback()
-    raise
-finally:
-    cur.close()
-    conn.close()
+
+def create_proposal(cur, actor_id, task_id, price, days, message):
+    active(cur, actor_id)
+    price = amount(price)
+    message = text(message, "Message", 5000)
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 3650:
+        raise RuleViolation("Duration must be an integer from 1 to 3650 days.")
+    cur.execute("SELECT * FROM tasks WHERE task_id=%s FOR UPDATE", (task_id,))
+    task = cur.fetchone()
+    cur.execute("SELECT clock_timestamp() AS now")
+    now = cur.fetchone()["now"]
+    if not task or task["owner_id"] == actor_id or task["status"] != "open" or task["is_hidden"] or task["deadline"] <= now:
+        raise RuleViolation("Choose an available task belonging to another user.")
+    cur.execute("SELECT 1 FROM proposals WHERE task_id=%s AND freelancer_id=%s", (task_id, actor_id))
+    if cur.fetchone():
+        raise RuleViolation("Only one lifetime offer per freelancer and task is allowed.")
+    cur.execute(
+        """INSERT INTO proposals(task_id,freelancer_id,proposed_amount,estimated_days,message)
+                   VALUES(%s,%s,%s,%s,%s) RETURNING *""",
+        (task_id, actor_id, price, days, message),
+    )
+    return cur.fetchone()
+
+
+def read_history(cur, actor_id, assignment_id):
+    active(cur, actor_id)
+    cur.execute(
+        """SELECT h.* FROM assignment_history h JOIN assignments a USING(assignment_id)
+                   JOIN tasks t ON t.task_id=a.task_id JOIN proposals p ON p.proposal_id=a.proposal_id
+                   WHERE h.assignment_id=%s AND %s IN (t.owner_id,p.freelancer_id) ORDER BY h.event_id""",
+        (assignment_id, actor_id),
+    )
+    return cur.fetchall()
