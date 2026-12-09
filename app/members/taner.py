@@ -1,29 +1,29 @@
-# Tables: users, assignments. Demo user 4; client 1 owns seeded assignments.
-from db import connect
+"""Assigned tables: users, assignments. Prepared reference; member must review/adapt."""
 
-conn = connect()
-cur = conn.cursor()
-try:
-    cur.execute("""
-        UPDATE users SET biography = %s
-        WHERE user_id = %s AND account_status = 'active'
-        RETURNING user_id, display_name, biography
-    """, ("Available for translation and editing projects.", 4))
-    print("Updated profile:", cur.fetchone())
-    cur.execute("""
-        SELECT a.assignment_id, a.status, a.agreed_amount
-        FROM assignments a JOIN tasks t ON t.task_id = a.task_id
-        WHERE t.owner_id = %s ORDER BY a.assignment_id
-    """, (1,))
-    print("Client 1 assignments (ID, status, amount):")
-    for row in cur.fetchall():
-        print(row)
-    conn.commit()
-    print("Committed successfully.")
-except Exception:
-    conn.rollback()
-    raise
-finally:
-    cur.close()
-    conn.close()
+from app.members.common import active, text
 
+
+def update_profile(cur, actor_id, display_name, biography):
+    active(cur, actor_id, for_update=True)
+    name = text(display_name, "Display name", 80)
+    if not isinstance(biography, str) or "\x00" in biography or len(biography) > 5000:
+        from app.services.acceptance import RuleViolation
+
+        raise RuleViolation("Biography must be text of at most 5000 characters.")
+    cur.execute(
+        """UPDATE users SET display_name=%s, biography=%s
+                   WHERE user_id=%s RETURNING user_id,display_name,biography""",
+        (name, biography.strip(), actor_id),
+    )
+    return cur.fetchone()
+
+
+def read_assignments(cur, actor_id):
+    active(cur, actor_id)
+    cur.execute(
+        """SELECT a.* FROM assignments a JOIN tasks t USING(task_id)
+                   JOIN proposals p ON p.proposal_id=a.proposal_id
+                   WHERE %s IN (t.owner_id,p.freelancer_id) ORDER BY a.assignment_id""",
+        (actor_id,),
+    )
+    return cur.fetchall()
