@@ -30,13 +30,18 @@ WHERE a.assignment_id=%(assignment_id)s AND %(user_id)s IN (t.owner_id,p.freelan
 -- assignment_history; order by event_id. A view alone is not access control.
 
 
--- Q03 Suleyman: available tasks and offer counts, newest first.
+-- Q03 Suleyman: example date sort. Application escapes LIKE wildcards in pattern.
 SELECT t.task_id,t.title,t.budget,c.name,COALESCE(p.offer_count,0) AS offer_count
 FROM tasks t JOIN categories c USING(category_id)
 LEFT JOIN (SELECT task_id,COUNT(*) AS offer_count FROM proposals WHERE status='pending' GROUP BY task_id) p USING(task_id)
 WHERE t.status='open' AND NOT t.is_hidden AND t.deadline>clock_timestamp()
-
-ORDER BY t.published_at DESC,t.task_id DESC LIMIT 20;
+    AND (t.title ILIKE %(pattern)s OR t.description ILIKE %(pattern)s)
+    AND (%(category_id)s IS NULL OR t.category_id=%(category_id)s)
+    AND (%(minimum)s IS NULL OR t.budget>=%(minimum)s)
+    AND (%(maximum)s IS NULL OR t.budget<=%(maximum)s)
+ORDER BY t.published_at DESC,t.task_id DESC LIMIT 20 OFFSET %(offset)s;
+-- search_tasks() in app/queries.py derives its matching COUNT from this SELECT.
+-- Budget sort is a fixed alternate SQL string; never accept arbitrary ORDER BY text.
 
 -- Q04 Erdem: rejected bidders do NOT join someone else's assignment.
 SELECT 'client' AS activity_role,t.task_id,t.title,NULL::bigint AS proposal_id,
