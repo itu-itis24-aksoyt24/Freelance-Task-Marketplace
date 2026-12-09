@@ -54,5 +54,18 @@ CREATE TRIGGER task_preserve BEFORE UPDATE ON tasks FOR EACH ROW EXECUTE FUNCTIO
 CREATE TRIGGER proposal_preserve BEFORE UPDATE ON proposals FOR EACH ROW EXECUTE FUNCTION preserve_references();
 CREATE TRIGGER assignment_preserve BEFORE UPDATE ON assignments FOR EACH ROW EXECUTE FUNCTION preserve_references();
 CREATE TRIGGER report_preserve BEFORE UPDATE ON reports FOR EACH ROW EXECUTE FUNCTION preserve_references();
-
+CREATE FUNCTION validate_review() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE client_id bigint; worker_id bigint; work_status text; completion_time timestamptz;
+BEGIN
+    SELECT t.owner_id,p.freelancer_id,a.status,a.completed_at INTO client_id,worker_id,work_status,completion_time
+    FROM assignments a JOIN tasks t USING(task_id) JOIN proposals p ON p.proposal_id=a.proposal_id
+    WHERE a.assignment_id=NEW.assignment_id FOR SHARE OF a;
+    IF NOT FOUND THEN RETURN NEW; END IF;
+    IF work_status<>'completed' OR NEW.created_at<completion_time OR NOT (
+            (NEW.reviewer_id=client_id AND NEW.reviewee_id=worker_id) OR
+            (NEW.reviewer_id=worker_id AND NEW.reviewee_id=client_id)) THEN
+        RAISE EXCEPTION 'Only completed-agreement participants can review each other' USING ERRCODE='23514'; END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER review_validate BEFORE INSERT ON reviews FOR EACH ROW EXECUTE FUNCTION validate_review();
 COMMIT;
