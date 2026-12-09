@@ -65,3 +65,22 @@ def seed_m3(dsn=None):
             tid = task["task_id"]
             task_ids.append(tid)
             task_change(cur, owner, tid, "publish", {})
+            offer = koray.create_proposal(
+                cur, worker, tid, 450 + 50 * i, 3 + i % 5, "I will deliver the agreed brief and include one review round."
+            )
+            koray.create_proposal(cur, rival, tid, 480 + 50 * i, 4 + i % 5, "I can provide a documented result within the proposed time.")
+            if i >= 24:
+                continue
+            a = accept_in_transaction(cur, owner, tid, offer["proposal_id"])
+            scenario = scenarios[i % 8]
+            if scenario == "pending":
+                continue
+            if scenario == "cancelled":
+                perform_action(cur, owner, a, "cancel")
+                continue
+            perform_action(cur, owner, a, "fund")
+            if scenario == "held":
+                continue
+            if scenario == "refunded":
+                perform_action(cur, owner, a, "cancel")
+                continue
