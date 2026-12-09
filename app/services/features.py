@@ -77,6 +77,37 @@ def task_change(cur, actor, task_id, action, values):
         )
     else:
         raise RuleViolation("Unknown task action.")
+
+
+def proposal_change(cur, actor, proposal_id, action, values):
+    active(cur, actor)
+    cur.execute("SELECT task_id FROM proposals WHERE proposal_id=%s", (proposal_id,))
+    ref = cur.fetchone()
+    if not ref:
+        raise RuleViolation("Proposal not found.")
+    cur.execute("SELECT * FROM tasks WHERE task_id=%s FOR UPDATE", (ref["task_id"],))
+    task = cur.fetchone()
+    cur.execute("SELECT * FROM proposals WHERE proposal_id=%s FOR UPDATE", (proposal_id,))
+    proposal = cur.fetchone()
+    if proposal["freelancer_id"] != actor or proposal["status"] != "pending":
+        raise RuleViolation("Only your pending proposal can be changed.")
+    if action == "withdraw":
+        cur.execute("UPDATE proposals SET status='withdrawn',updated_at=clock_timestamp() WHERE proposal_id=%s", (proposal_id,))
+    elif action == "edit":
+        cur.execute("SELECT clock_timestamp() AS now")
+        if task["status"] != "open" or task["is_hidden"] or task["deadline"] <= cur.fetchone()["now"]:
+            raise RuleViolation("Task is unavailable.")
+        cur.execute(
+            """UPDATE proposals SET proposed_amount=%s,estimated_days=%s,message=%s,updated_at=clock_timestamp()
+          WHERE proposal_id=%s""",
+            (
+                amount(values.get("price")), integer(values.get("days"), "Duration", 1, 3650), text(values.get("message"), "Message", 5000),
+                proposal_id,
+            ),
+        )
+    else:
+        raise RuleViolation("Unknown proposal action.")
+    return task["task_id"]
     
 def category_change(cur, actor, action, values, category_id=None):
     user = active(cur, actor)
