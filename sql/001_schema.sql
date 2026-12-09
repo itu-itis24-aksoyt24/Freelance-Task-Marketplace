@@ -131,6 +131,7 @@ CREATE INDEX tasks_owner_idx ON tasks(owner_id);
 CREATE INDEX task_search_date_idx ON tasks(status,is_hidden,category_id,published_at,task_id);
 CREATE INDEX task_search_budget_idx ON tasks(status,is_hidden,budget,task_id);
 CREATE INDEX proposal_freelancer_idx ON proposals(freelancer_id,status);
+CREATE INDEX event_actor_idx ON assignment_events(actor_id);
 CREATE INDEX event_timeline_idx ON assignment_events(assignment_id,event_id);
 CREATE INDEX reviews_recipient_idx ON reviews(reviewee_id);
 CREATE INDEX reports_reporter_idx ON reports(reporter_id);
