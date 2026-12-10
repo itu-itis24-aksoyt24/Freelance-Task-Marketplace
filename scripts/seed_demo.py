@@ -125,3 +125,42 @@ def seed(dsn=None, cursor=None):
             if cancelled:
                 event("cancelled", cancelled)
                 event("payment_refunded", cancelled)
+        
+        for reporter, target_user, target_task, reason, status, action in [
+            (u["other"], None, taskids[14], "The advertised description needs moderator review.", "resolved", "hide"),
+            (u["freelancer"], None, taskids[0], "Please check whether the listing is misleading.", "open", None),
+            (u["other"], u["secondclient"], None, "Potential duplicate account; please check.", "resolved", "dismiss"),
+            (u["newcomer"], None, taskids[0], "Please clarify the requested scope.", "open", None),
+        ]:
+            report = insert(
+                """INSERT INTO reports(reporter_id,target_user_id,target_task_id,reason,status,created_at)
+                         VALUES(%s,%s,%s,%s,%s,%s)""",
+                (reporter, target_user, target_task, reason, status, now - timedelta(days=1)),
+            )
+            if action:
+                insert(
+                    "INSERT INTO moderation_actions(report_id,admin_id,action_type,reason,old_state,new_state) VALUES(%s,%s,%s,%s,%s,%s)",
+                    (
+                        report, u["admin"], action, "Reviewed the complaint and recorded the decision.",
+                        "visible" if action == "hide" else None, "hidden" if action == "hide" else None,
+                    ),
+                )
+        counts = {}
+        for table in TABLES:
+            cur.execute("SELECT count(*) AS n FROM " + table)
+            counts[table] = cur.fetchone()["n"]
+    return counts, password
+
+
+if __name__ == "__main__":
+    counts, password = seed()
+    print("Seed committed:", counts)
+    print("Local fixture account password:", password)
+    print("Use this password with client@example.com, freelancer@example.com or admin@example.com on /login.")
+
+
+
+
+
+
+
