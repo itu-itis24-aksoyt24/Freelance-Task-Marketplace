@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+    <div class="heading">
+        <div>
+            <p class="eyebrow">THE MARKETPLACE</p>
+            <h1>Find your next project</h1>
+            <p>{{ total }} available tasks · Page {{ page }} of {{ pages }}</p>
+        </div>
+        <a class="button" href="{{ url_for('market.new_task') }}">Post a task</a>
+    </div>
+    <form class="panel filters" method="get">
+        <label>
+            Search
+            <input name="q" value="{{ q }}" placeholder="Translation, design, development…">
+        </label>
+        <label>
+            Category
+            <select name="category">
+                <option value="">All categories</option>
+                {% for c in categories %}
+                    <option value="{{ c.category_id }}" {% if request.args.get('category')==c.category_id|string %}selected{% endif %}>
+                        {{ c.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Min. TRY
+            <input name="minimum" type="number" min="0.01" step="0.01" value="{{ request.args.get('minimum','') }}">
+        </label>
+        <label>
+            Max. TRY
+            <input name="maximum" type="number" min="0.01" step="0.01" value="{{ request.args.get('maximum','') }}">
+        </label>
+        <label>
+            Sort
+            <select name="sort">
+                {% for value,label in [('newest','Newest'),('budget_low','Lowest budget'),('budget_high','Highest budget')] %}
+                    <option value="{{ value }}" {% if request.args.get('sort','newest')==value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button>Find tasks</button>
+    </form>
+    <div class="cards">
+        {% for t in tasks %}
+            <article class="panel">
+                <span class="badge">{{ t.name }}</span>
+                <h2>
+                    <a href="{{ url_for('market.task_detail',task_id=t.task_id) }}">{{ t.title }}</a>
+                </h2>
+                <p class="price">{{ t.budget }} TRY</p>
+                <p>{{ t.offer_count }} pending proposals</p>
+                <a href="{{ url_for('market.task_detail',task_id=t.task_id) }}">View brief →</a>
+            </article>
+        {% else %}
+            <p>No tasks match those filters.</p>
+        {% endfor %}
+    </div>
+    <div class="actions">
+        {% if page>1 %}
+            <a href="{{ url_for('tasks',page=page-1,**args) }}">← Previous</a>
+        {% endif %}
+        {% if page<pages %}
+            <a href="{{ url_for('tasks',page=page+1,**args) }}">Next →</a>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -1,3 +1,89 @@
+#lines 21-104 are below
+@bp.route("/tasks/new", methods=["GET", "POST"])
+@login_required
+def new_task():
+    with transaction() as cur:
+        if request.method == "POST":
+            task = suleyman.create_draft(
+                cur, g.user["user_id"], integer(request.form.get("category_id")), request.form.get("title"),
+                request.form.get("description"), request.form.get("budget"), deadline(request.form.get("deadline")),
+            )
+            task_id = task["task_id"]
+            if request.form.get("publish") == "on":
+                task_change(cur, g.user["user_id"], task_id, "publish", {})
+        else:
+            categories = suleyman.read_categories(cur)
+    if request.method == "POST":
+        flash("Task saved.")
+        return redirect(url_for("market.task_detail", task_id=task_id))
+    return render_template("task_form.html", task=None, categories=categories)
+
+
+def visible_task(cur, task_id):
+    cur.execute(
+        """SELECT t.*,c.name AS category,u.display_name AS owner FROM tasks t
+      JOIN categories c USING(category_id) JOIN users u ON u.user_id=t.owner_id WHERE task_id=%s""",
+        (task_id,),
+    )
+    task = cur.fetchone()
+    if not task:
+        abort(404)
+    uid = g.user["user_id"] if g.user else None
+    if uid != task["owner_id"] and not (g.user and g.user["is_admin"]) and (task["published_at"] is None or task["is_hidden"]):
+        abort(404)
+    return task
+
+
+@bp.get("/tasks/<int:task_id>")
+def task_detail(task_id):
+    with transaction() as cur:
+        task = visible_task(cur, task_id)
+        offers = []
+        own = None
+        assignment = None
+        if g.user:
+            uid = g.user["user_id"]
+            if uid == task["owner_id"]:
+                offers = run_query(cur, 1, uid, task_id=task_id)
+            cur.execute("SELECT * FROM proposals WHERE task_id=%s AND freelancer_id=%s", (task_id, uid))
+            own = cur.fetchone()
+            cur.execute(
+                """SELECT a.assignment_id FROM assignments a JOIN proposals p ON p.proposal_id=a.proposal_id
+              WHERE a.task_id=%s AND (%s=%s OR p.freelancer_id=%s)""",
+                (task_id, uid, task["owner_id"], uid),
+            )
+            assignment = cur.fetchone()
+    return render_template("task_detail.html", task=task, offers=offers, own=own, assignment=assignment)
+
+
+@bp.route("/tasks/<int:task_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_task(task_id):
+    with transaction() as cur:
+        task = visible_task(cur, task_id)
+        if task["owner_id"] != g.user["user_id"]:
+            abort(403)
+        if request.method == "POST":
+            task_change(cur, g.user["user_id"], task_id, "edit", request.form)
+        categories = suleyman.read_categories(cur)
+    if request.method == "POST":
+        flash("Task updated.")
+        return redirect(url_for("market.task_detail", task_id=task_id))
+    return render_template("task_form.html", task=task, categories=categories)
+
+
+@bp.post("/tasks/<int:task_id>/<action>")
+@login_required
+def task_action(task_id, action):
+    if action not in ("publish", "close", "delete"):
+        abort(404)
+    with transaction() as cur:
+        task_change(cur, g.user["user_id"], task_id, action, {})
+    flash("Task " + ("deleted" if action == "delete" else "updated") + ".")
+    return redirect(url_for("market.dashboard") if action == "delete" else url_for("market.task_detail", task_id=task_id))
+
+#lines 21-104 are above
+
 
 #Lines 128 through 182 are below.
 @bp.post("/tasks/<int:task_id>/accept/<int:proposal_id>")

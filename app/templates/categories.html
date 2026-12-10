@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from 'macros.html' import csrf,action %}
+{% block content %}
+    <p class="eyebrow">ADMINISTRATION</p>
+    <h1>Task categories</h1>
+    <section class="panel narrow">
+        <form method="post">
+            {{ csrf() }}
+            <label>
+                New category
+                <input name="name" maxlength="80" required>
+            </label>
+            <button>Add category</button>
+        </form>
+    </section>
+    <div class="cards">
+        {% for c in rows %}
+            <article class="panel">
+                <form method="post" action="{{ url_for('community.category_action',category_id=c.category_id,action='edit') }}">
+                    {{ csrf() }}
+                    <label>
+                        Name
+                        <input name="name" value="{{ c.name }}" maxlength="80" required>
+                    </label>
+                    <label class="check">
+                        <input type="checkbox" name="is_active" {% if c.is_active %}checked{% endif %}>
+                        Available for new tasks
+                    </label>
+                    <button>Save category</button>
+                </form>
+                {{ action(url_for('community.category_action',category_id=c.category_id,action='delete'),'Delete if unused','quiet') }}
+            </article>
+        {% endfor %}
+    </div>
+{% endblock %}

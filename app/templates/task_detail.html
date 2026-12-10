@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from 'macros.html' import csrf,action %}
+{% block content %}
+    <section class="panel">
+        <span class="badge">{{ task.category }} · {{ task.status }}{{ ' · Hidden' if task.is_hidden else '' }}</span>
+        <h1>{{ task.title }}</h1>
+        <p>
+            Posted by
+            <a href="{{ url_for('community.profile',user_id=task.owner_id) }}">{{ task.owner }}</a>
+        </p>
+        <p class="price">Budget {{ task.budget }} TRY</p>
+        <p class="preserve">{{ task.description }}</p>
+        <p>Proposals and acceptance close: {{ task.deadline }} (UTC)</p>
+        {% if assignment %}
+            <a class="button" href="{{ url_for('market.assignment_detail',assignment_id=assignment.assignment_id) }}">Open agreement</a>
+        {% endif %}
+        {% if g.user and g.user.user_id==task.owner_id and not assignment %}
+            <div class="actions">
+                {% if task.status in ("draft","open") %}
+                    <a class="button quiet" href="{{ url_for('market.edit_task',task_id=task.task_id) }}">Edit brief</a>
+                    {{ action(url_for('market.task_action',task_id=task.task_id,action='close'),'Close task','quiet') }}
+                {% endif %}
+                {% if task.status=="draft" %}
+                    {{ action(url_for('market.task_action',task_id=task.task_id,action='publish'),'Publish') }}{{ action(url_for('market.task_action',task_id=task.task_id,action='delete'),'Delete unused draft','danger') }}
+                {% endif %}
+            </div>
+        {% endif %}
+    </section>
+    {% if g.user and g.user.user_id==task.owner_id %}
+        <h2>Compare pending proposals</h2>
+        <div class="cards">
+            {% for p in offers %}
+                <article class="panel">
+                    <h3>{{ p.display_name }}</h3>
+                    <p class="price">{{ p.proposed_amount }} TRY · {{ p.estimated_days }} days</p>
+                    <p>
+                        {{ p.average_rating|round(2) if p.average_rating is not none else 'No rating yet' }} · {{ p.review_count }} reviews
+                    </p>
+                    <p class="preserve">{{ p.message }}</p>
+                    {{ action(url_for('market.accept',task_id=task.task_id,proposal_id=p.proposal_id),'Accept this proposal') }}
+                </article>
+            {% else %}
+                <p>No pending proposals.</p>
+            {% endfor %}
+        </div>
+    {% elif g.user and own %}
+        <section class="panel narrow">
+            <h2>Your proposal · {{ own.status }}</h2>
+            {% if own.status=="pending" %}
+                <form method="post" action="{{ url_for('market.proposal_action',proposal_id=own.proposal_id,action='edit') }}">
+                    {{ csrf() }}
+                    <label>
+                        Price (TRY)
+                        <input name="price" type="number" min="0.01" step="0.01" value="{{ own.proposed_amount }}" required>
+                    </label>
+                    <label>
+                        Days from starting
+                        <input name="days" type="number" min="1" max="3650" value="{{ own.estimated_days }}" required>
+                    </label>
+                    <label>
+                        Message
+                        <textarea name="message" required>{{ own.message }}</textarea>
+                    </label>
+                    <button>Update proposal</button>
+                </form>
+                {{ action(url_for('market.proposal_action',proposal_id=own.proposal_id,action='withdraw'),'Withdraw proposal','quiet') }}
+            {% else %}
+                <p>{{ own.proposed_amount }} TRY · {{ own.estimated_days }} days</p>
+                <p>{{ own.message }}</p>
+            {% endif %}
+        </section>
+    {% elif g.user and task.status=="open" and not task.is_hidden %}
+        <section class="panel narrow">
+            <h2>Offer your skills</h2>
+            <form method="post" action="{{ url_for('market.propose',task_id=task.task_id) }}">
+                {{ csrf() }}
+                <label>
+                    Your price (TRY)
+                    <input name="price" type="number" min="0.01" step="0.01" required>
+                </label>
+                <label>
+                    Delivery duration from starting (days)
+                    <input name="days" type="number" min="1" max="3650" required>
+                </label>
+                <label>
+                    Your proposal
+                    <textarea name="message" maxlength="5000" required></textarea>
+                </label>
+                <button>Send proposal</button>
+            </form>
+        </section>
+    {% elif not g.user %}
+        <p>
+            <a href="{{ url_for('auth.login') }}">Sign in</a>
+            to submit a proposal.
+        </p>
+    {% endif %}
+    {% if g.user %}
+        <p>
+            <a href="{{ url_for('community.reports',target_type='task',target_id=task.task_id) }}">Report this listing</a>
+        </p>
+    {% endif %}
+{% endblock %}

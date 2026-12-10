@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from 'macros.html' import csrf %}
+{% block content %}
+    <section class="panel narrow">
+        <h1>{{ 'Edit task' if task else 'Post a task' }}</h1>
+        <form method="post">
+            {{ csrf() }}
+            <label>
+                Title
+                <input name="title" required maxlength="160" value="{{ task.title if task else '' }}">
+            </label>
+            <label>
+                Category
+                <select name="category_id" required>
+                    {% for c in categories %}
+                        <option value="{{ c.category_id }}" {% if task and task.category_id==c.category_id %}selected{% endif %}>
+                            {{ c.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>
+                Brief
+                <textarea name="description" required maxlength="10000">{{ task.description if task else '' }}</textarea>
+            </label>
+            <label>
+                Budget (TRY)
+                <input type="number"
+                       step="0.01"
+                       min="0.01"
+                       max="9999999999.99"
+                       name="budget"
+                       required
+                       value="{{ task.budget if task else '' }}">
+            </label>
+            <label>
+                Proposal and acceptance deadline (UTC)
+                <input type="datetime-local"
+                       name="deadline"
+                       required
+                       value="{{ task.deadline.strftime('%Y-%m-%dT%H:%M') if task else '' }}">
+            </label>
+            {% if not task %}
+                <label class="check">
+                    <input type="checkbox" name="publish">
+                    Publish immediately
+                </label>
+            {% endif %}
+            <button>Save task</button>
+        </form>
+    </section>
+{% endblock %}
