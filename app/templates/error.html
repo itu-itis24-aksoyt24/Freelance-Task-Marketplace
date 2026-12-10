@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+    <section class="panel narrow">
+        <p class="eyebrow">PLEASE CHECK</p>
+        <h1>We could not complete that request.</h1>
+        <p role="alert">{{ message or 'Please try again shortly.' }}</p>
+        <p>Use your browser’s Back button to return to your form and correct the details.</p>
+        <a class="button" href="{{ url_for('tasks') }}">Browse tasks</a>
+    </section>
+{% endblock %}
