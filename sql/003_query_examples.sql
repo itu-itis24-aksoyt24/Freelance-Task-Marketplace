@@ -53,14 +53,20 @@ FROM proposals p JOIN tasks t USING(task_id)
 LEFT JOIN assignments a ON a.proposal_id=p.proposal_id
 WHERE p.freelancer_id=1;
 
--- Q05 Baris: moderator report queue. Run locally as the trusted demo operator.
--- A future web route must enforce active-administrator authorization.
-SELECT r.report_id,r.reason,r.reporter_id,r.target_user_id,r.target_task_id,
- (SELECT COUNT(*) FROM reports older WHERE older.report_id<r.report_id AND
-  ((r.target_user_id IS NOT NULL AND older.target_user_id=r.target_user_id) OR
-   (r.target_task_id IS NOT NULL AND older.target_task_id=r.target_task_id))) AS earlier_reports,
- (SELECT m.action_type FROM moderation_actions m JOIN reports r2 USING(report_id)
-  WHERE (r.target_user_id IS NOT NULL AND r2.target_user_id=r.target_user_id) OR
+
+-- Q05 Baris: ADMIN ONLY; enforce current active admin before executing.
+SELECT r.report_id,r.reason,r.reporter_id,r.target_user_id,r.target_task_id,u.display_name AS target_name,t.title AS target_title,
+    (SELECT COUNT(*) FROM reports older WHERE older.report_id<r.report_id AND
+        ((r.target_user_id IS NOT NULL AND older.target_user_id=r.target_user_id) OR
+            (r.target_task_id IS NOT NULL AND older.target_task_id=r.target_task_id))) AS earlier_reports,
+    (SELECT m.action_type FROM moderation_actions m JOIN reports r2 USING(report_id)
+        WHERE (r.target_user_id IS NOT NULL AND r2.target_user_id=r.target_user_id) OR
         (r.target_task_id IS NOT NULL AND r2.target_task_id=r.target_task_id)
-  ORDER BY m.action_id DESC LIMIT 1) AS latest_target_action
-FROM reports r WHERE r.status='open' ORDER BY r.created_at,r.report_id;
+        ORDER BY m.action_id DESC LIMIT 1) AS latest_target_action
+FROM reports r LEFT JOIN users u ON u.user_id=r.target_user_id LEFT JOIN tasks t ON t.task_id=r.target_task_id WHERE r.status='open' ORDER BY r.created_at,r.report_id;
+
+-- Separate own-report view includes resolved reports; no cross-report target history.
+SELECT r.report_id,r.status,r.reason,h.action_type,h.reason AS decision_reason,h.created_at AS decision_time
+FROM reports r LEFT JOIN moderation_history h USING(report_id)
+WHERE r.reporter_id=%(user_id)s ORDER BY r.report_id,h.action_id;
+
