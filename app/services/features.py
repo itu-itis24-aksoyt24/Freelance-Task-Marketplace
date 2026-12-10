@@ -129,3 +129,56 @@ def category_change(cur, actor, action, values, category_id=None):
         )
     else:
         raise RuleViolation("Unknown category action.")
+
+
+
+def moderate(cur, actor, report_id, action, reason):
+    reason = text(reason, "Decision reason", 5000)
+    cur.execute("SELECT * FROM reports WHERE report_id=%s", (report_id,))
+    ref = cur.fetchone()
+    if not ref:
+        raise RuleViolation("Report not found.")
+    # Lock users in sorted order before any task/report, matching acceptance.
+    ids = sorted({actor} | ({ref["target_user_id"]} if ref["target_user_id"] else set()))
+    users = {}
+    for uid in ids:
+        cur.execute("SELECT * FROM users WHERE user_id=%s FOR UPDATE", (uid,))
+        users[uid] = cur.fetchone()
+    admin = users[actor]
+    if not admin or not admin["is_admin"] or admin["account_status"] != "active":
+        raise RuleViolation("Active administrator required.")
+    target = None
+    if ref["target_task_id"]:
+        cur.execute("SELECT * FROM tasks WHERE task_id=%s FOR UPDATE", (ref["target_task_id"],))
+        target = cur.fetchone()
+    cur.execute("SELECT * FROM reports WHERE report_id=%s FOR UPDATE", (report_id,))
+    report = cur.fetchone()
+    if report["status"] == "resolved" and action not in ("restore", "reactivate"):
+        raise RuleViolation("This report is resolved; only reversal actions remain available.")
+    old = new = None
+    if action in ("hide", "restore"):
+        if target is None:
+            raise RuleViolation("This is not a task report.")
+        hidden = action == "hide"
+        old = "hidden" if target["is_hidden"] else "visible"
+        new = "hidden" if hidden else "visible"
+        if old == new:
+            raise RuleViolation("The task is already in that state.")
+        cur.execute("UPDATE tasks SET is_hidden=%s,updated_at=clock_timestamp() WHERE task_id=%s", (hidden, target["task_id"]))
+    elif action in ("suspend", "reactivate"):
+        if ref["target_user_id"] is None:
+            raise RuleViolation("This is not an account report.")
+        user = users[ref["target_user_id"]]
+        old = user["account_status"]
+        new = "suspended" if action == "suspend" else "active"
+        if user["is_admin"] or old == new:
+            raise RuleViolation("Administrator accounts cannot be suspended here, and the account must change state.")
+        cur.execute("UPDATE users SET account_status=%s WHERE user_id=%s", (new, user["user_id"]))
+    elif action != "dismiss":
+        raise RuleViolation("Unknown moderation action.")
+    cur.execute(
+        """INSERT INTO moderation_actions(report_id,admin_id,action_type,old_state,new_state,reason)
+      VALUES(%s,%s,%s,%s,%s,%s)""",
+        (report_id, actor, action, old, new, reason),
+    )
+    cur.execute("UPDATE reports SET status='resolved' WHERE report_id=%s", (report_id,))
