@@ -84,3 +84,28 @@ def seed_m3(dsn=None):
             if scenario == "refunded":
                 perform_action(cur, owner, a, "cancel")
                 continue
+
+        cur.execute("SELECT user_id FROM users WHERE email='admin@example.com'")
+        admin = cur.fetchone()["user_id"]
+        for i in range(12):
+            report = baris.create_report(
+                cur, users[(i + 3) % 24], "Please review the clarity of the advertised scope.", target_task_id=task_ids[24 + i]
+            )
+            if i < 6:
+                moderate(cur, admin, report["report_id"], "dismiss", "The scope is sufficiently clear after review.")
+            elif i == 6:
+                moderate(cur, admin, report["report_id"], "hide", "Temporarily hidden for clarification.")
+                moderate(cur, admin, report["report_id"], "restore", "The clarification has been reviewed.")
+        counts = {}
+        for table in TABLES:
+            cur.execute("SELECT count(*) AS n FROM " + table)
+            counts[table] = cur.fetchone()["n"]
+    return counts, password
+
+
+if __name__ == "__main__":
+    counts, password = seed_m3()
+    print("M3 seed committed:", counts)
+    print("Local fixture account password:", password)
+    print("Log in as client@example.com, freelancer@example.com, admin@example.com or member01@example.com.")
+    print("Fictional data; no money moved. Do not use these shared fixture credentials in a public deployment.")
