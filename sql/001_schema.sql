@@ -130,11 +130,16 @@ CREATE TABLE reports (
 );
 
 CREATE TABLE moderation_actions (
- action_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
- report_id BIGINT NOT NULL REFERENCES reports ON DELETE RESTRICT ON UPDATE RESTRICT,
- admin_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
- action_type VARCHAR(10) NOT NULL CHECK(action_type IN ('dismiss','hide','restore','suspend','reactivate')),
- reason TEXT NOT NULL CHECK(btrim(reason)<>''), created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+    action_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    report_id BIGINT NOT NULL REFERENCES reports ON DELETE RESTRICT ON UPDATE RESTRICT,
+    admin_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
+    action_type VARCHAR(10) NOT NULL CHECK(action_type IN ('dismiss','hide','restore','suspend','reactivate')),
+    old_state VARCHAR(12), new_state VARCHAR(12),
+    CHECK((action_type='dismiss' AND old_state IS NULL AND new_state IS NULL) OR
+       (old_state IS NOT NULL AND new_state IS NOT NULL AND (action_type,old_state,new_state) IN (
+        ('hide','visible','hidden'),('restore','hidden','visible'),
+        ('suspend','active','suspended'),('reactivate','suspended','active')))),
+    reason TEXT NOT NULL CHECK(btrim(reason)<>''), created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 
 
