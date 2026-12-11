@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from 'macros.html' import csrf %}
+{% block content %}
+    <h1>Your private reports</h1>
+    <p>Only you and the moderators can view your reports.</p>
+    <section class="panel narrow">
+        <h2>Submit a report</h2>
+        <form method="post">
+            {{ csrf() }}
+            <label>
+                Target
+                <select name="target_type">
+                    <option value="task" {% if request.args.get('target_type')=='task' %}selected{% endif %}>Task</option>
+                    <option value="user" {% if request.args.get('target_type')=='user' %}selected{% endif %}>User account</option>
+                </select>
+            </label>
+            <label>
+                Target ID
+                <input type="number" min="1" name="target_id" required value="{{ request.args.get('target_id','') }}">
+            </label>
+            <label>
+                Reason
+                <textarea name="reason" maxlength="5000" required></textarea>
+            </label>
+            <button>Submit report</button>
+        </form>
+    </section>
+    <div class="table-wrap">
+        <table>
+            <tr>
+                <th>Report</th>
+                <th>Status</th>
+                <th>Your reason</th>
+                <th>Moderator decision</th>
+                <th>Decision reason</th>
+            </tr>
+            {% for r in rows %}
+                <tr>
+                    <td>#{{ r.report_id }}</td>
+                    <td>{{ r.status }}</td>
+                    <td>{{ r.reason }}</td>
+                    <td>{{ r.action_type or 'Awaiting review' }}</td>
+                    <td>{{ r.decision_reason or '—' }}</td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="5">No reports yet.</td>
+                </tr>
+            {% endfor %}
+        </table>
+    </div>
+{% endblock %}

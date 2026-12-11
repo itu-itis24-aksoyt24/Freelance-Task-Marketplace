@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from 'macros.html' import csrf %}
+{% block content %}
+    <p class="eyebrow">ADMINISTRATION</p>
+    <h1>Moderation queue</h1>
+    {% for heading,rows in [('Open reports',queue),('Resolved reports / reversals',resolved)] %}
+        <h2>{{ heading }}</h2>
+        <div class="cards">
+            {% for r in rows %}
+                <article class="panel">
+                    <h3>Report #{{ r.report_id }}</h3>
+                    <p>
+                        {{ r.target_name or r.target_title }} · {{ 'User #' if r.target_user_id else 'Task #' }}{{ r.target_user_id or r.target_task_id }}
+                    </p>
+                    <p class="preserve">{{ r.reason }}</p>
+                    {% if r.earlier_reports is defined %}
+                        <p>{{ r.earlier_reports }} earlier reports · latest action: {{ r.latest_target_action or 'None' }}</p>
+                    {% endif %}
+                    <form method="post" action="{{ url_for('community.decision',report_id=r.report_id) }}">
+                        {{ csrf() }}
+                        <label>
+                            Decision
+                            <select name="action">
+                                {% if heading=="Open reports" %}
+                                    <option value="dismiss">Dismiss</option>
+                                {% endif %}
+                                {% if r.target_task_id %}
+                                    {% if heading=="Open reports" %}
+                                        <option value="hide">Hide task</option>
+                                    {% endif %}
+                                    <option value="restore">Restore task</option>
+                                {% else %}
+                                    {% if heading=="Open reports" %}
+                                        <option value="suspend">Suspend account</option>
+                                    {% endif %}
+                                    <option value="reactivate">Reactivate account</option>
+                                {% endif %}
+                            </select>
+                        </label>
+                        <label>
+                            Decision reason
+                            <textarea name="reason" required maxlength="5000"></textarea>
+                        </label>
+                        <button>Record decision</button>
+                    </form>
+                </article>
+            {% else %}
+                <p>No reports in this section.</p>
+            {% endfor %}
+        </div>
+    {% endfor %}
+{% endblock %}
