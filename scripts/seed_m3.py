@@ -84,7 +84,21 @@ def seed_m3(dsn=None):
             if scenario == "refunded":
                 perform_action(cur, owner, a, "cancel")
                 continue
-
+            perform_action(cur, worker, a, "start")
+            if scenario == "in_progress":
+                continue
+            perform_action(
+                cur, worker, a, "deliver", note="Deliverable prepared according to the agreed brief.",
+                delivery_url="https://example.com/delivery",
+            )
+            cur.execute("SELECT max(event_id) AS id FROM assignment_events WHERE assignment_id=%s AND event_type='delivery'", (a,))
+            delivery = cur.fetchone()["id"]
+            if scenario == "revision":
+                perform_action(cur, owner, a, "revise", note="Please adjust the final section.", delivery_id=delivery)
+            elif scenario == "completed":
+                perform_action(cur, owner, a, "approve", delivery_id=delivery)
+                leave_review(cur, owner, a, 5, "Delivered the agreed work clearly.")
+                leave_review(cur, worker, a, 4, "Clear scope and useful feedback.")
         cur.execute("SELECT user_id FROM users WHERE email='admin@example.com'")
         admin = cur.fetchone()["user_id"]
         for i in range(12):
