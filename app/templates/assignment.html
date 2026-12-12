@@ -1,1 +1,115 @@
-
+{% extends "base.html" %}
+{% from 'macros.html' import csrf,action %}
+{% block content %}
+    <section class="panel">
+        <p class="eyebrow">AGREEMENT #{{ a.assignment_id }}</p>
+        <h1>{{ a.title }}</h1>
+        <p class="price">{{ a.agreed_amount }} TRY · {{ a.agreed_duration_days }} days from starting</p>
+        <div class="actions">
+            <span class="badge">Work: {{ a.status }}</span>
+            <span class="badge">Simulated payment: {{ a.payment_status }}</span>
+        </div>
+        <p>Next step: {{ summary.next_action }} · {{ summary.revision_count }} revision requests</p>
+        {% if a.due_at %}
+            <p>Expected delivery: {{ a.due_at }} (UTC). Revisions retain the original due time.</p>
+        {% endif %}
+        <p>All payment actions below are simulations. No real money is moved.</p>
+        {% if g.user.user_id==a.owner_id %}
+            <div class="actions">
+                {% if a.status=="accepted" %}
+                    {% if a.payment_status=="pending" %}
+                        {{ action(url_for('market.assignment_action',assignment_id=a.assignment_id,action='fund'),'Simulate funding '+a.agreed_amount|string+' TRY') }}
+                    {% endif %}
+                    {{ action(url_for('market.assignment_action',assignment_id=a.assignment_id,action='cancel'),'Cancel and refund' if a.payment_status=='held' else 'Cancel before funding','danger') }}
+                {% endif %}
+            </div>
+            {% if a.status=="submitted" %}
+                <form method="post" action="{{ url_for('market.assignment_action',assignment_id=a.assignment_id,action='approve') }}">
+                    {{ csrf() }}
+                    <input type="hidden" name="delivery_id" value="{{ delivery_id }}">
+                    <button>Approve latest delivery and simulate release</button>
+                </form>
+                <form method="post" action="{{ url_for('market.assignment_action',assignment_id=a.assignment_id,action='revise') }}">
+                    {{ csrf() }}
+                    <input type="hidden" name="delivery_id" value="{{ delivery_id }}">
+                    <label>
+                        Revision reason
+                        <textarea name="note" required></textarea>
+                    </label>
+                    <button class="quiet">Request revision</button>
+                </form>
+            {% endif %}
+        {% else %}
+            {% if a.status=="accepted" and a.payment_status=="held" %}
+                {{ action(url_for('market.assignment_action',assignment_id=a.assignment_id,action='start'),'Start work') }}
+            {% elif a.status=="accepted" %}
+                <p>Waiting for the client to fund the simulated payment.</p>
+            {% elif a.status=="in_progress" %}
+                <form method="post" action="{{ url_for('market.assignment_action',assignment_id=a.assignment_id,action='deliver') }}">
+                    {{ csrf() }}
+                    <label>
+                        Delivery note
+                        <textarea name="note"></textarea>
+                    </label>
+                    <label>
+                        Delivery URL
+                        <input name="delivery_url" type="url" placeholder="https://…" maxlength="2048">
+                    </label>
+                    <small>Provide a note, an HTTP(S) link, or both.</small>
+                    <button>Submit delivery</button>
+                </form>
+            {% endif %}
+        {% endif %}
+    </section>
+    <h2>Assignment timeline</h2>
+    <ol class="timeline">
+        {% for e in history %}
+            <li class="panel">
+                <strong>{{ e.event_type|replace('_',' ')|title }}</strong>
+                <p>{{ e.old_state or 'Created' }} → {{ e.new_state }} · {{ e.created_at }} (UTC)</p>
+                <small>
+                    Actor #{{ e.actor_id }} · Event #{{ e.event_id }}
+                    {% if e.related_delivery_id %}
+                        · Decision on delivery #{{ e.related_delivery_id }}
+                    {% endif %}
+                </small>
+                {% if e.note %}
+                    <p class="preserve">{{ e.note }}</p>
+                {% endif %}
+                {% if e.delivery_url %}
+                    <p>
+                        <a href="{{ e.delivery_url }}" target="_blank" rel="noopener noreferrer">Open delivery</a>
+                    </p>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ol>
+    {% if a.status=="completed" %}
+        <section class="panel narrow">
+            <h2>Reviews</h2>
+            {% for r in reviews %}
+                <p>{{ r.rating }}/5 · {{ r.review_text }}</p>
+            {% endfor %}
+            {% if g.user.user_id not in reviews|map(attribute="reviewer_id")|list %}
+                <form method="post" action="{{ url_for('market.review',assignment_id=a.assignment_id) }}">
+                    {{ csrf() }}
+                    <label>
+                        Rating
+                        <select name="rating">
+                            {% for n in range(5,0,-1) %}
+                                <option>{{ n }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>
+                        Review of the other participant
+                        <textarea name="review_text" required maxlength="5000"></textarea>
+                    </label>
+                    <button>Save review</button>
+                </form>
+            {% else %}
+                <p>You have already reviewed this assignment.</p>
+            {% endif %}
+        </section>
+    {% endif %}
+{% endblock %}
