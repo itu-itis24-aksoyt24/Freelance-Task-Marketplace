@@ -1,3 +1,55 @@
+from flask import Blueprint, g, request, render_template, redirect, url_for, abort, flash
+from app.db import transaction
+from app.security import login_required, admin_required
+from app.members import taner, erdem, baris
+from app.services.features import entry_change, integer, category_change, moderate
+from app.queries import run_query
+
+bp = Blueprint("community", __name__)
+
+
+@bp.get("/profiles/<int:user_id>")
+def profile(user_id):
+    with transaction() as cur:
+        cur.execute("SELECT user_id,display_name,biography FROM users WHERE user_id=%s", (user_id,))
+        person = cur.fetchone()
+        if not person:
+            abort(404)
+        cur.execute("SELECT * FROM profile_entries WHERE user_id=%s ORDER BY entry_id", (user_id,))
+        entries = cur.fetchall()
+        reviews = erdem.read_reviews(cur, user_id)
+        cur.execute("SELECT AVG(rating) AS average,COUNT(*) AS count FROM reviews WHERE reviewee_id=%s", (user_id,))
+        rating = cur.fetchone()
+    return render_template("profile.html", person=person, entries=entries, reviews=reviews, rating=rating)
+
+
+@bp.post("/profile")
+@login_required
+def update_profile():
+    with transaction() as cur:
+        taner.update_profile(cur, g.user["user_id"], request.form.get("display_name"), request.form.get("biography", ""))
+    flash("Profile updated.")
+    return redirect(url_for("community.profile", user_id=g.user["user_id"]))
+
+
+@bp.post("/profile/entries")
+@login_required
+def add_entry():
+    with transaction() as cur:
+        entry_change(cur, g.user["user_id"], "create", request.form)
+    return redirect(url_for("community.profile", user_id=g.user["user_id"]))
+
+
+@bp.post("/profile/entries/<int:entry_id>/<action>")
+@login_required
+def change_entry(entry_id, action):
+    if action not in ("edit", "delete"):
+        abort(404)
+    with transaction() as cur:
+        entry_change(cur, g.user["user_id"], action, request.form, entry_id)
+    return redirect(url_for("community.profile", user_id=g.user["user_id"]))
+
+
 @bp.route("/reports", methods=["GET", "POST"])
 @login_required
 def reports():
