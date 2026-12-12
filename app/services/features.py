@@ -108,7 +108,59 @@ def proposal_change(cur, actor, proposal_id, action, values):
     else:
         raise RuleViolation("Unknown proposal action.")
     return task["task_id"]
-    
+
+
+def entry_change(cur, actor, action, values, entry_id=None):
+    active(cur, actor)
+    if entry_id is not None:
+        cur.execute("SELECT user_id FROM profile_entries WHERE entry_id=%s FOR UPDATE", (entry_id,))
+        row = cur.fetchone()
+        if not row or row["user_id"] != actor:
+            raise RuleViolation("You can change only your own profile entries.")
+    if action == "delete":
+        cur.execute("DELETE FROM profile_entries WHERE entry_id=%s", (entry_id,))
+        return
+    kind = values.get("entry_type")
+    label = text(values.get("label"), "Label", 120)
+    url = None
+    if kind == "portfolio":
+        url = text(values.get("url"), "Portfolio URL", 2048)
+        try:
+            parsed = urlsplit(url)
+            parsed.port
+            if (
+                parsed.scheme not in ("http", "https")
+                or not parsed.hostname
+                or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url)
+            ):
+                raise ValueError()
+        except ValueError:
+            raise RuleViolation("Use a valid HTTP(S) portfolio URL.") from None
+    elif kind != "skill":
+        raise RuleViolation("Choose skill or portfolio.")
+    if entry_id is None:
+        cur.execute("INSERT INTO profile_entries(user_id,entry_type,label,url) VALUES(%s,%s,%s,%s)", (actor, kind, label, url))
+    else:
+        cur.execute("UPDATE profile_entries SET entry_type=%s,label=%s,url=%s WHERE entry_id=%s", (kind, label, url, entry_id))
+
+
+def leave_review(cur, actor, assignment_id, rating, review):
+    active(cur, actor)
+    cur.execute(
+        """SELECT a.status,t.owner_id,p.freelancer_id FROM assignments a JOIN tasks t USING(task_id)
+       JOIN proposals p ON p.proposal_id=a.proposal_id WHERE assignment_id=%s FOR SHARE OF a""",
+        (assignment_id,),
+    )
+    a = cur.fetchone()
+    if not a or a["status"] != "completed" or actor not in (a["owner_id"], a["freelancer_id"]):
+        raise RuleViolation("Only participants can review completed work.")
+    other = a["freelancer_id"] if actor == a["owner_id"] else a["owner_id"]
+    cur.execute(
+        "INSERT INTO reviews(assignment_id,reviewer_id,reviewee_id,rating,review_text) VALUES(%s,%s,%s,%s,%s)",
+        (assignment_id, actor, other, integer(rating, "Rating", 1, 5), text(review, "Review", 5000)),
+    )
+
+
 def category_change(cur, actor, action, values, category_id=None):
     user = active(cur, actor)
     if not user["is_admin"]:
