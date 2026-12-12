@@ -1,3 +1,24 @@
+-- A: self bids.
+SELECT p.proposal_id FROM proposals p JOIN tasks t USING(task_id) WHERE p.freelancer_id=t.owner_id;
+-- B: agreement terms, selected offer and task state must agree.
+SELECT a.assignment_id FROM assignments a JOIN proposals p ON p.proposal_id=a.proposal_id
+JOIN tasks t ON t.task_id=a.task_id WHERE p.status<>'accepted' OR t.status<>CASE WHEN a.status='cancelled' THEN 'closed' ELSE 'assigned' END
+OR a.agreed_amount<>p.proposed_amount OR a.agreed_duration_days<>p.estimated_days;
+-- C: both initial history records are required.
+SELECT a.assignment_id FROM assignments a LEFT JOIN assignment_events e USING(assignment_id)
+GROUP BY a.assignment_id HAVING count(*) FILTER(WHERE e.event_type='accepted')<>1
+OR count(*) FILTER(WHERE e.event_type='payment_created')<>1;
+-- D: latest workflow/payment event must agree with the stored state.
+SELECT a.assignment_id FROM assignments a
+LEFT JOIN LATERAL (SELECT new_state FROM assignment_history h WHERE h.assignment_id=a.assignment_id
+    AND h.event_type NOT LIKE 'payment_%' ORDER BY event_id DESC LIMIT 1) w ON TRUE
+LEFT JOIN LATERAL (SELECT new_state FROM assignment_history h WHERE h.assignment_id=a.assignment_id
+    AND h.event_type LIKE 'payment_%' ORDER BY event_id DESC LIMIT 1) p ON TRUE
+WHERE a.status IS DISTINCT FROM w.new_state OR a.payment_status IS DISTINCT FROM p.new_state;
+-- E: decisions reference actual deliveries in the same agreement.
+SELECT e.event_id FROM assignment_events e JOIN assignment_events d ON d.event_id=e.related_delivery_id
+WHERE d.event_type<>'delivery' OR d.assignment_id<>e.assignment_id OR d.created_at>e.created_at;
+
 -- I: event sequence uses legal transitions (workflow and payment are independent).
 WITH stream AS (SELECT *,lag(new_state) OVER(PARTITION BY assignment_id,(event_type LIKE 'payment_%') ORDER BY event_id) AS previous
 FROM assignment_history)
