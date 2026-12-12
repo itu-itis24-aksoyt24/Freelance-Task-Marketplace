@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from 'macros.html' import csrf,action,entry_fields %}
+{% block content %}
+    <section class="panel">
+        <p class="eyebrow">COMMUNITY PROFILE</p>
+        <h1>{{ person.display_name }}</h1>
+        <p class="preserve">{{ person.biography or 'No biography yet.' }}</p>
+        <p>{{ rating.average|round(2) if rating.average is not none else 'No rating yet' }} · {{ rating.count }} reviews</p>
+    </section>
+    {% if g.user and g.user.user_id==person.user_id %}
+        <details class="panel">
+            <summary>Edit profile</summary>
+            <form method="post" action="{{ url_for('community.update_profile') }}">
+                {{ csrf() }}
+                <label>
+                    Name
+                    <input name="display_name" maxlength="80" required value="{{ person.display_name }}">
+                </label>
+                <label>
+                    Biography
+                    <textarea name="biography" maxlength="5000">{{ person.biography }}</textarea>
+                </label>
+                <button>Save profile</button>
+            </form>
+        </details>
+    {% endif %}
+    <h2>Skills and portfolio</h2>
+    <div class="cards">
+        {% for e in entries %}
+            <article class="panel">
+                <span class="badge">{{ e.entry_type }}</span>
+                <h3>{{ e.label }}</h3>
+                {% if e.url %}
+                    <a href="{{ e.url }}" target="_blank" rel="noopener noreferrer">View portfolio →</a>
+                {% endif %}
+                {% if g.user and g.user.user_id==person.user_id %}
+                    <details>
+                        <summary>Edit entry</summary>
+                        <form method="post" action="{{ url_for('community.change_entry',entry_id=e.entry_id,action='edit') }}">
+                            {{ csrf() }}{{ entry_fields(e) }}
+                            <button>Update</button>
+                        </form>
+                    </details>
+                    {{ action(url_for('community.change_entry',entry_id=e.entry_id,action='delete'),'Delete entry','quiet') }}
+                {% endif %}
+            </article>
+        {% else %}
+            <p>No entries yet.</p>
+        {% endfor %}
+    </div>
+    {% if g.user and g.user.user_id==person.user_id %}
+        <section class="panel narrow">
+            <h2>Add a skill or portfolio link</h2>
+            <form method="post" action="{{ url_for('community.add_entry') }}">
+                {{ csrf() }}{{ entry_fields() }}
+                <button>Add entry</button>
+            </form>
+        </section>
+    {% endif %}
+    <h2>Received reviews</h2>
+    {% for r in reviews %}
+        <article class="panel">
+            <strong>{{ r.rating }}/5 · {{ r.reviewer }}</strong>
+            <p>{{ r.review_text }}</p>
+        </article>
+    {% else %}
+        <p>No reviews yet.</p>
+    {% endfor %}
+    {% if g.user and g.user.user_id!=person.user_id %}
+        <a href="{{ url_for('community.reports',target_type='user',target_id=person.user_id) }}">Report this account</a>
+    {% endif %}
+{% endblock %}
