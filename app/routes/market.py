@@ -84,6 +84,28 @@ def task_action(task_id, action):
 
 #lines 21-104 are above
 
+@bp.post("/tasks/<int:task_id>/proposals")
+@login_required
+def propose(task_id):
+    with transaction() as cur:
+        koray.create_proposal(
+            cur, g.user["user_id"], task_id, request.form.get("price"), integer(request.form.get("days"), "Duration", 1, 3650),
+            request.form.get("message"),
+        )
+    flash("Proposal submitted.")
+    return redirect(url_for("market.task_detail", task_id=task_id))
+
+
+@bp.post("/proposals/<int:proposal_id>/<action>")
+@login_required
+def proposal_action(proposal_id, action):
+    if action not in ("edit", "withdraw"):
+        abort(404)
+    with transaction() as cur:
+        task_id = proposal_change(cur, g.user["user_id"], proposal_id, action, request.form)
+    flash("Proposal updated.")
+    return redirect(url_for("market.task_detail", task_id=task_id))
+
 
 #Lines 128 through 182 are below.
 @bp.post("/tasks/<int:task_id>/accept/<int:proposal_id>")
