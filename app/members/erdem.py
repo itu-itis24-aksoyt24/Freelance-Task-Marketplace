@@ -1,34 +1,24 @@
-# Tables: profile_entries, reviews. User 4 adds a skill; read reviews for user 2.
-from db import connect
+"""Assigned tables: profile_entries, reviews. Prepared reference."""
 
-conn = connect()
-cur = conn.cursor()
-try:
-    cur.execute("""
-        INSERT INTO profile_entries(user_id, entry_type, label)
-        SELECT user_id, 'skill', %s FROM users
-        WHERE user_id = %s AND account_status = 'active'
-        ON CONFLICT DO NOTHING
-        RETURNING entry_id, label
-    """, ("Proofreading", 4))
-    row = cur.fetchone()
-    if row is None:
-        print("No new skill: it already exists or the account is unavailable.")
-    else:
-        print("Created skill:", row)
-    cur.execute("""
-        SELECT r.review_id, r.rating, r.review_text, u.display_name
-        FROM reviews r JOIN users u ON u.user_id = r.reviewer_id
-        WHERE r.reviewee_id = %s ORDER BY r.review_id
-    """, (2,))
-    print("User 2 reviews (ID, rating, text, reviewer):")
-    for row in cur.fetchall():
-        print(row)
-    conn.commit()
-    print("Committed successfully.")
-except Exception:
-    conn.rollback()
-    raise
-finally:
-    cur.close()
-    conn.close()
+from app.members.common import active, text
+
+
+def add_skill(cur, actor_id, label):
+    active(cur, actor_id)
+    label = text(label, "Skill", 120)
+    cur.execute(
+        """INSERT INTO profile_entries(user_id,entry_type,label)
+                   VALUES(%s,'skill',%s) RETURNING *""",
+        (actor_id, label),
+    )
+    return cur.fetchone()
+
+
+def read_reviews(cur, user_id):
+    cur.execute(
+        """SELECT r.review_id,r.rating,r.review_text,u.display_name AS reviewer
+                   FROM reviews r JOIN users u ON u.user_id=r.reviewer_id
+                   WHERE r.reviewee_id=%s ORDER BY r.created_at DESC,r.review_id DESC""",
+        (user_id,),
+    )
+    return cur.fetchall()
