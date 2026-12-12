@@ -45,13 +45,22 @@ ORDER BY t.published_at DESC,t.task_id DESC LIMIT 20 OFFSET %(offset)s;
 
 -- Q04 Erdem: rejected bidders do NOT join someone else's assignment.
 SELECT 'client' AS activity_role,t.task_id,t.title,NULL::bigint AS proposal_id,
-       a.assignment_id,a.status AS assignment_status,a.payment_status
-FROM tasks t LEFT JOIN assignments a USING(task_id) WHERE t.owner_id=1
+       a.assignment_id,a.status AS assignment_status,a.payment_status,a.agreed_amount,
+       CASE WHEN a.status='accepted' AND a.payment_status='pending' THEN 'Fund agreement'
+            WHEN a.status='submitted' THEN 'Review delivery'
+            WHEN a.status='completed' THEN 'Leave feedback'
+            WHEN a.assignment_id IS NULL AND t.status='open' THEN 'Compare proposals'
+            ELSE 'View details' END AS next_action
+FROM tasks t LEFT JOIN assignments a USING(task_id) WHERE t.owner_id=%(user_id)s
 UNION ALL
-SELECT 'freelancer',t.task_id,t.title,p.proposal_id,a.assignment_id,a.status,a.payment_status
+SELECT 'freelancer',t.task_id,t.title,p.proposal_id,a.assignment_id,a.status,a.payment_status,a.agreed_amount,
+       CASE WHEN a.status='accepted' AND a.payment_status='held' THEN 'Start work'
+            WHEN a.status='in_progress' THEN 'Deliver work'
+            WHEN a.status='completed' THEN 'Leave feedback'
+            ELSE 'View details' END
 FROM proposals p JOIN tasks t USING(task_id)
 LEFT JOIN assignments a ON a.proposal_id=p.proposal_id
-WHERE p.freelancer_id=1;
+WHERE p.freelancer_id=%(user_id)s;
 
 
 -- Q05 Baris: ADMIN ONLY; enforce current active admin before executing.
