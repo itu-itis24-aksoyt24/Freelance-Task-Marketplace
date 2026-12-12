@@ -125,7 +125,21 @@ def seed(dsn=None, cursor=None):
             if cancelled:
                 event("cancelled", cancelled)
                 event("payment_refunded", cancelled)
-        
+            if completed:
+                for reviewer, reviewee, rating, review in [
+                    (u["client"], u["freelancer"], 5, "Clear delivery and prompt revisions."),
+                    (u["freelancer"], u["client"], 4, "Clear brief and helpful feedback."),
+                ]:
+                    insert(
+                        """INSERT INTO reviews(assignment_id,reviewer_id,reviewee_id,rating,review_text,created_at)
+                           VALUES(%s,%s,%s,%s,%s,%s)""",
+                        (a, reviewer, reviewee, rating, review, completed + timedelta(hours=2)),
+                    )
+        for user in ["client", "freelancer", "other", "newcomer"]:
+            for kind, label, url in [
+                ("skill", "English communication", None), ("portfolio", "Selected work", "https://example.com/portfolio"),
+            ]:
+                insert("INSERT INTO profile_entries(user_id,entry_type,label,url) VALUES(%s,%s,%s,%s)", (u[user], kind, label, url))
         for reporter, target_user, target_task, reason, status, action in [
             (u["other"], None, taskids[14], "The advertised description needs moderator review.", "resolved", "hide"),
             (u["freelancer"], None, taskids[0], "Please check whether the listing is misleading.", "open", None),
