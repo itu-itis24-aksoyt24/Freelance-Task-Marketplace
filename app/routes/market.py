@@ -1,4 +1,23 @@
-#lines 21-104 are below
+from flask import Blueprint, g, request, render_template, redirect, url_for, abort, flash
+from app.db import transaction
+from app.security import login_required
+from app.members import suleyman, koray, taner
+from app.services.features import integer, deadline, task_change, proposal_change, leave_review
+from app.services.acceptance import accept_proposal
+from app.services.workflow import change_assignment
+from app.queries import run_query
+
+bp = Blueprint("market", __name__)
+
+
+@bp.get("/dashboard")
+@login_required
+def dashboard():
+    with transaction() as cur:
+        rows = run_query(cur, 4, g.user["user_id"])
+    return render_template("dashboard.html", rows=rows)
+
+
 @bp.route("/tasks/new", methods=["GET", "POST"])
 @login_required
 def new_task():
