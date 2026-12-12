@@ -1,0 +1,26 @@
+{% macro csrf() %}
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+{% endmacro %}
+{% macro action(url,label,kind='') %}
+    <form method="post" action="{{ url }}">
+        {{ csrf() }}
+        <button class="{{ kind }}">{{ label }}</button>
+    </form>
+{% endmacro %}
+{% macro entry_fields(entry=none) %}
+    <label>
+        Type
+        <select name="entry_type">
+            <option value="skill" {% if entry and entry.entry_type=='skill' %}selected{% endif %}>Skill</option>
+            <option value="portfolio" {% if entry and entry.entry_type=='portfolio' %}selected{% endif %}>Portfolio link</option>
+        </select>
+    </label>
+    <label>
+        Label
+        <input name="label" maxlength="120" required value="{{ entry.label if entry else '' }}">
+    </label>
+    <label>
+        Portfolio URL (only for portfolio entries)
+        <input name="url" type="url" maxlength="2048" value="{{ entry.url or '' if entry else '' }}">
+    </label>
+{% endmacro %}
