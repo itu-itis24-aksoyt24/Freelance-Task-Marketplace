@@ -19,6 +19,15 @@ WHERE a.status IS DISTINCT FROM w.new_state OR a.payment_status IS DISTINCT FROM
 SELECT e.event_id FROM assignment_events e JOIN assignment_events d ON d.event_id=e.related_delivery_id
 WHERE d.event_type<>'delivery' OR d.assignment_id<>e.assignment_id OR d.created_at>e.created_at;
 
+-- G: resolved reports have decisions; open reports have none.
+SELECT r.report_id FROM reports r LEFT JOIN moderation_actions m USING(report_id)
+GROUP BY r.report_id HAVING (r.status='resolved' AND count(m.action_id)=0)
+OR (r.status='open' AND count(m.action_id)>0);
+-- H: moderation action kind matches target kind and has an administrator.
+SELECT m.action_id FROM moderation_actions m JOIN reports r USING(report_id) JOIN users u ON u.user_id=m.admin_id
+WHERE NOT u.is_admin OR (m.action_type IN ('hide','restore') AND r.target_task_id IS NULL)
+OR (m.action_type IN ('suspend','reactivate') AND r.target_user_id IS NULL) OR m.created_at<r.created_at;
+
 -- I: event sequence uses legal transitions (workflow and payment are independent).
 WITH stream AS (SELECT *,lag(new_state) OVER(PARTITION BY assignment_id,(event_type LIKE 'payment_%') ORDER BY event_id) AS previous
 FROM assignment_history)
