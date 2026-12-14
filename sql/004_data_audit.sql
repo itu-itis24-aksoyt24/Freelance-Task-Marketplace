@@ -18,7 +18,11 @@ WHERE a.status IS DISTINCT FROM w.new_state OR a.payment_status IS DISTINCT FROM
 -- E: decisions reference actual deliveries in the same agreement.
 SELECT e.event_id FROM assignment_events e JOIN assignment_events d ON d.event_id=e.related_delivery_id
 WHERE d.event_type<>'delivery' OR d.assignment_id<>e.assignment_id OR d.created_at>e.created_at;
-
+-- F: reviews only by the two completed-agreement participants, about each other.
+SELECT r.review_id FROM reviews r JOIN assignments a USING(assignment_id)
+JOIN tasks t ON t.task_id=a.task_id JOIN proposals p ON p.proposal_id=a.proposal_id
+WHERE a.status<>'completed' OR NOT ((r.reviewer_id=t.owner_id AND r.reviewee_id=p.freelancer_id)
+OR (r.reviewer_id=p.freelancer_id AND r.reviewee_id=t.owner_id)) OR r.created_at<a.completed_at;
 -- G: resolved reports have decisions; open reports have none.
 SELECT r.report_id FROM reports r LEFT JOIN moderation_actions m USING(report_id)
 GROUP BY r.report_id HAVING (r.status='resolved' AND count(m.action_id)=0)
