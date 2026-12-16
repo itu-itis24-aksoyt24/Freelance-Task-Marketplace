@@ -7,7 +7,10 @@ from psycopg2.extras import RealDictCursor
 @contextmanager
 def transaction(dsn=None):
     """One independent connection and transaction per operation; always close it."""
-    conn = psycopg2.connect(dsn or os.environ["DATABASE_URL"])
+    target = dsn or os.environ.get("DATABASE_URL")
+    if not target:
+        raise psycopg2.OperationalError("DATABASE_URL is not configured")
+    conn = psycopg2.connect(target, connect_timeout=5)
     try:
         with conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
