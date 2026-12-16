@@ -11,12 +11,12 @@ class RuleViolation(Exception):
     pass
 
 
-def accept_proposal(actor_id, task_id, proposal_id, dsn=None):
+def accept_proposal(actor_id, task_id, proposal_id, dsn=None, *, version=None):
     with transaction(dsn) as cur:
-        return accept_in_transaction(cur, actor_id, task_id, proposal_id)
+        return accept_in_transaction(cur, actor_id, task_id, proposal_id, version=version)
 
 
-def accept_in_transaction(cur, actor_id, task_id, proposal_id):
+def accept_in_transaction(cur, actor_id, task_id, proposal_id, *, version=None):
     """Internal variant for repeatable rollback demonstrations. Do not swallow errors."""
     cur.execute("SELECT freelancer_id FROM proposals WHERE proposal_id=%s AND task_id=%s", (proposal_id, task_id))
     candidate = cur.fetchone()
@@ -42,6 +42,9 @@ def accept_in_transaction(cur, actor_id, task_id, proposal_id):
     proposal = cur.fetchone()
     if not proposal or proposal["status"] != "pending" or proposal["freelancer_id"] == actor_id:
         raise RuleViolation("A pending offer from another user is required.")
+    # Compare after locking the offer. The amount always comes from PostgreSQL.
+    if version is not None and version != proposal["updated_at"].isoformat():
+        raise RuleViolation("The proposal has changed. Reload the task and review the updated terms.")
     cur.execute(
         """INSERT INTO assignments(task_id,proposal_id,agreed_amount,agreed_duration_days)
                    VALUES(%s,%s,%s,%s) RETURNING assignment_id""",
