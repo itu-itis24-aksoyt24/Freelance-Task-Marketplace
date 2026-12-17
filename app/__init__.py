@@ -1,4 +1,5 @@
 import os, secrets
+from datetime import datetime, timezone
 from flask import Flask, render_template, request, abort
 from psycopg2 import Error, IntegrityError
 from werkzeug.exceptions import HTTPException
@@ -47,9 +48,34 @@ def create_app(test_config=None):
     def http_error(error):
         return render_template("error.html", message=error.description), error.code
 
+    @app.template_filter("money")
+    def money(value):
+        precision = 0 if value == int(value) else 2
+        return f"{value:,.{precision}f} TRY"
+
+    @app.template_filter("stamp")
+    def stamp(value):
+        return value.strftime("%d %b %Y, %H:%M UTC")
+
+    @app.template_filter("age")
+    def age(value):
+        minutes = int((datetime.now(timezone.utc) - value).total_seconds() // 60)
+        if minutes < 1:
+            return "Just now"
+        if minutes < 60:
+            return f"{minutes}m ago"
+        if minutes < 1440:
+            return f"{minutes // 60}h ago"
+        return f"{minutes // 1440}d ago"
+
     @app.get("/")
     def index():
-        return render_template("index.html")
+        try:
+            with transaction() as cur:
+                recent, _ = search_tasks(cur, "%", 1)
+        except Error:
+            return render_template("index.html", recent=[], unavailable=True)
+        return render_template("index.html", recent=recent[:6])
 
     @app.get("/health/db")
     def db_health():
@@ -84,8 +110,7 @@ def create_app(test_config=None):
                 rows, total = search_tasks(cur, pattern, page, category, minimum, maximum, sort)
                 cur.execute("SELECT category_id,name FROM categories ORDER BY name")
                 categories = cur.fetchall()
-            args = request.args.to_dict()
-            args.pop("page", None)
+            args = {k: request.args[k] for k in ("q", "category", "minimum", "maximum", "sort") if request.args.get(k)}
             return render_template(
                 "tasks.html", tasks=rows, q=q, page=page, total=total, pages=max(1, (total + 19) // 20), categories=categories, args=args
             )
