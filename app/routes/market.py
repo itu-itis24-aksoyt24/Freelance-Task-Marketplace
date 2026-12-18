@@ -1,9 +1,10 @@
 from flask import Blueprint, g, request, render_template, redirect, url_for, abort, flash
 from app.db import transaction
 from app.security import login_required
-from app.members import suleyman, koray, taner
+from app.members import suleyman, koray
+from app.members.common import active, amount, text
 from app.services.features import integer, deadline, task_change, proposal_change, leave_review
-from app.services.acceptance import accept_proposal
+from app.services.acceptance import accept_proposal, RuleViolation
 from app.services.workflow import change_assignment
 from app.queries import run_query
 
@@ -21,26 +22,75 @@ def dashboard():
 @bp.route("/tasks/new", methods=["GET", "POST"])
 @login_required
 def new_task():
+    return task_form()
+
+
+def task_errors(cur, form, categories):
+    """Collect all field errors before the first write."""
+    errors = {}
+    for field, label, limit in [("title", "Title", 160), ("description", "Brief", 10000)]:
+        try:
+            text(form.get(field), label, limit)
+        except RuleViolation as exc:
+            errors[field] = str(exc)
+    if form.get("category_id") not in {str(c["category_id"]) for c in categories}:
+        errors["category_id"] = "Choose an active category."
+    try:
+        amount(form.get("budget"))
+    except RuleViolation:
+        errors["budget"] = "Enter a positive budget with at most two decimal places."
+    try:
+        due = deadline(form.get("deadline"))
+        cur.execute("SELECT clock_timestamp() AS now")
+        if due <= cur.fetchone()["now"]:
+            errors["deadline"] = "Choose a future deadline in UTC."
+    except RuleViolation as exc:
+        errors["deadline"] = str(exc)
+    return errors
+
+
+def task_form(task_id=None):
+    uid = g.user["user_id"]
+    errors = {}
     with transaction() as cur:
+        task = visible_task(cur, task_id) if task_id is not None else None
+        if task and task["owner_id"] != uid:
+            abort(403)
+        if task and task["status"] not in ("draft", "open"):
+            raise RuleViolation("Only draft or open tasks can be edited.")
+        categories = suleyman.read_categories(cur)
+        # An already published task may keep its original, now inactive category.
+        if task and task["status"] == "open" and not any(c["category_id"] == task["category_id"] for c in categories):
+            categories.append({"category_id": task["category_id"], "name": task["category"] + " (current only)"})
         if request.method == "POST":
-            task = suleyman.create_draft(
-                cur, g.user["user_id"], integer(request.form.get("category_id")), request.form.get("title"),
-                request.form.get("description"), request.form.get("budget"), deadline(request.form.get("deadline")),
-            )
-            task_id = task["task_id"]
-            if request.form.get("publish") == "on":
-                task_change(cur, g.user["user_id"], task_id, "publish", {})
+            form = request.form
+            errors = task_errors(cur, form, categories)
+            if not errors:
+                if task:
+                    task_change(cur, uid, task_id, "edit", form)
+                else:
+                    draft = suleyman.create_draft(
+                        cur, uid, integer(form["category_id"]), form["title"], form["description"],
+                        form["budget"], deadline(form["deadline"]),
+                    )
+                    task_id = draft["task_id"]
+                    if form.get("publish") == "on":
+                        task_change(cur, uid, task_id, "publish", {})
+        elif task:
+            form = dict(task, deadline=task["deadline"].strftime("%Y-%m-%dT%H:%M:%S"))
         else:
-            categories = suleyman.read_categories(cur)
-    if request.method == "POST":
-        flash("Task saved.")
+            form = {}
+    if request.method == "POST" and not errors:
+        flash("Task updated." if task else "Task saved.")
         return redirect(url_for("market.task_detail", task_id=task_id))
-    return render_template("task_form.html", task=None, categories=categories)
+    return render_template("task_form.html", task=task, categories=categories, form=form, errors=errors), 400 if errors else 200
 
 
 def visible_task(cur, task_id):
     cur.execute(
-        """SELECT t.*,c.name AS category,u.display_name AS owner FROM tasks t
+        """SELECT t.*,c.name AS category,u.display_name AS owner,
+             (t.status='open' AND NOT t.is_hidden AND t.deadline>clock_timestamp()) AS taking_offers
+      FROM tasks t
       JOIN categories c USING(category_id) JOIN users u ON u.user_id=t.owner_id WHERE task_id=%s""",
         (task_id,),
     )
@@ -78,17 +128,7 @@ def task_detail(task_id):
 @bp.route("/tasks/<int:task_id>/edit", methods=["GET", "POST"])
 @login_required
 def edit_task(task_id):
-    with transaction() as cur:
-        task = visible_task(cur, task_id)
-        if task["owner_id"] != g.user["user_id"]:
-            abort(403)
-        if request.method == "POST":
-            task_change(cur, g.user["user_id"], task_id, "edit", request.form)
-        categories = suleyman.read_categories(cur)
-    if request.method == "POST":
-        flash("Task updated.")
-        return redirect(url_for("market.task_detail", task_id=task_id))
-    return render_template("task_form.html", task=task, categories=categories)
+    return task_form(task_id)
 
 
 @bp.post("/tasks/<int:task_id>/<action>")
@@ -101,7 +141,6 @@ def task_action(task_id, action):
     flash("Task " + ("deleted" if action == "delete" else "updated") + ".")
     return redirect(url_for("market.dashboard") if action == "delete" else url_for("market.task_detail", task_id=task_id))
 
-#lines 21-104 are above
 
 @bp.post("/tasks/<int:task_id>/proposals")
 @login_required
@@ -123,14 +162,18 @@ def proposal_action(proposal_id, action):
     with transaction() as cur:
         task_id = proposal_change(cur, g.user["user_id"], proposal_id, action, request.form)
     flash("Proposal updated.")
+    if action == "withdraw":
+        return redirect(url_for("market.dashboard"))
     return redirect(url_for("market.task_detail", task_id=task_id))
 
 
-#Lines 128 through 182 are below.
 @bp.post("/tasks/<int:task_id>/accept/<int:proposal_id>")
 @login_required
 def accept(task_id, proposal_id):
-    assignment_id = accept_proposal(g.user["user_id"], task_id, proposal_id)
+    version = request.form.get("offer_version")
+    if not version:
+        abort(400, description="Reload the task to see the current proposal.")
+    assignment_id = accept_proposal(g.user["user_id"], task_id, proposal_id, version=version)
     flash("Agreement created. Fund the simulated payment before work starts.")
     return redirect(url_for("market.assignment_detail", assignment_id=assignment_id))
 
@@ -140,11 +183,14 @@ def accept(task_id, proposal_id):
 def assignment_detail(assignment_id):
     uid = g.user["user_id"]
     with transaction() as cur:
+        active(cur, uid)
         cur.execute(
             """SELECT a.*,t.title,t.owner_id,p.freelancer_id,
+          client.display_name AS client_name, worker.display_name AS worker_name,
           a.started_at+a.agreed_duration_days*interval '24 hours' AS due_at
           FROM assignments a JOIN tasks t USING(task_id) JOIN proposals p ON p.proposal_id=a.proposal_id
-          WHERE assignment_id=%s AND %s IN (t.owner_id,p.freelancer_id)""",
+          JOIN users client ON client.user_id=t.owner_id JOIN users worker ON worker.user_id=p.freelancer_id
+          WHERE assignment_id=%s AND %s IN (t.owner_id,p.freelancer_id) FOR SHARE OF a""",
             (assignment_id, uid),
         )
         a = cur.fetchone()
