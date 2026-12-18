@@ -1,3 +1,5 @@
+"""Raw SQL mutations for marketplace forms. Call inside transaction(); never swallow errors."""
+
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from app.members.common import active, text, amount
@@ -8,7 +10,10 @@ def integer(value, label="Identifier", minimum=1, maximum=9223372036854775807):
     try:
         if isinstance(value, bool):
             raise ValueError()
-        result = int(str(value))
+        raw = str(value)
+        if not raw.isascii() or not raw.isdecimal():
+            raise ValueError()
+        result = int(raw)
         if not minimum <= result <= maximum:
             raise ValueError()
         return result
@@ -18,11 +23,13 @@ def integer(value, label="Identifier", minimum=1, maximum=9223372036854775807):
 
 def deadline(value):
     try:
+        if not isinstance(value, str) or "T" not in value:
+            raise ValueError()
         result = datetime.fromisoformat(value)
         if result.tzinfo is None:
             result = result.replace(tzinfo=timezone.utc)
-        return result
-    except (ValueError, TypeError):
+        return result.astimezone(timezone.utc)
+    except (ValueError, TypeError, OverflowError):
         raise RuleViolation("Enter a valid deadline (UTC).") from None
 
 
@@ -55,7 +62,8 @@ def task_change(cur, actor, task_id, action, values):
         cat = cur.fetchone()
         cur.execute("SELECT clock_timestamp() AS now")
         now = cur.fetchone()["now"]
-        if not cat or not cat["is_active"] or due <= now:
+        keep_existing = task["status"] == "open" and task["category_id"] == category
+        if not cat or (not cat["is_active"] and not keep_existing) or due <= now:
             raise RuleViolation("Choose an active category and a future deadline.")
         cur.execute(
             """UPDATE tasks SET category_id=%s,title=%s,description=%s,budget=%s,deadline=%s,
@@ -183,7 +191,6 @@ def category_change(cur, actor, action, values, category_id=None):
         raise RuleViolation("Unknown category action.")
 
 
-
 def moderate(cur, actor, report_id, action, reason):
     reason = text(reason, "Decision reason", 5000)
     cur.execute("SELECT * FROM reports WHERE report_id=%s", (report_id,))
@@ -205,32 +212,38 @@ def moderate(cur, actor, report_id, action, reason):
         target = cur.fetchone()
     cur.execute("SELECT * FROM reports WHERE report_id=%s FOR UPDATE", (report_id,))
     report = cur.fetchone()
-    if report["status"] == "resolved" and action not in ("restore", "reactivate"):
-        raise RuleViolation("This report is resolved; only reversal actions remain available.")
-    old = new = None
+    # Only the report that imposed a sanction can reverse it.
+    if action in ("restore", "reactivate"):
+        cur.execute(
+            "SELECT action_type FROM moderation_actions WHERE report_id=%s ORDER BY action_id DESC LIMIT 1",
+            (report_id,),
+        )
+        last = cur.fetchone()
+        required = "hide" if action == "restore" else "suspend"
+        if report["status"] != "resolved" or not last or last["action_type"] != required:
+            raise RuleViolation("Use the report that recorded the original decision.")
+    elif report["status"] != "open":
+        raise RuleViolation("This report is already resolved.")
     if action in ("hide", "restore"):
         if target is None:
             raise RuleViolation("This is not a task report.")
         hidden = action == "hide"
-        old = "hidden" if target["is_hidden"] else "visible"
-        new = "hidden" if hidden else "visible"
-        if old == new:
+        if target["is_hidden"] == hidden:
             raise RuleViolation("The task is already in that state.")
         cur.execute("UPDATE tasks SET is_hidden=%s,updated_at=clock_timestamp() WHERE task_id=%s", (hidden, target["task_id"]))
     elif action in ("suspend", "reactivate"):
         if ref["target_user_id"] is None:
             raise RuleViolation("This is not an account report.")
         user = users[ref["target_user_id"]]
-        old = user["account_status"]
         new = "suspended" if action == "suspend" else "active"
-        if user["is_admin"] or old == new:
+        if user["is_admin"] or user["account_status"] == new:
             raise RuleViolation("Administrator accounts cannot be suspended here, and the account must change state.")
         cur.execute("UPDATE users SET account_status=%s WHERE user_id=%s", (new, user["user_id"]))
     elif action != "dismiss":
         raise RuleViolation("Unknown moderation action.")
     cur.execute(
-        """INSERT INTO moderation_actions(report_id,admin_id,action_type,old_state,new_state,reason)
-      VALUES(%s,%s,%s,%s,%s,%s)""",
-        (report_id, actor, action, old, new, reason),
+        """INSERT INTO moderation_actions(report_id,admin_id,action_type,reason)
+      VALUES(%s,%s,%s,%s)""",
+        (report_id, actor, action, reason),
     )
     cur.execute("UPDATE reports SET status='resolved' WHERE report_id=%s", (report_id,))
