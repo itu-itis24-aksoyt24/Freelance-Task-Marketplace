@@ -1,10 +1,24 @@
 BEGIN;
+-- Each action has exactly one state change. Keep the mapping in one place.
+CREATE VIEW event_transitions(event_type,old_state,new_state) AS VALUES
+    ('accepted',NULL,'accepted'), ('started','accepted','in_progress'),
+    ('delivery','in_progress','submitted'), ('revision','submitted','in_progress'),
+    ('completed','submitted','completed'), ('cancelled','accepted','cancelled'),
+    ('payment_created',NULL,'pending'), ('payment_held','pending','held'),
+    ('payment_paid','held','paid'), ('payment_cancelled','pending','cancelled'),
+    ('payment_refunded','held','refunded');
 
-CREATE VIEW assignment_history AS SELECT * FROM assignment_events;
+CREATE VIEW assignment_history AS
+    SELECT e.*,s.old_state,s.new_state
+    FROM assignment_events e JOIN event_transitions s USING(event_type);
 
 CREATE VIEW moderation_history AS
-    SELECT m.*, r.target_user_id,r.target_task_id
-    FROM moderation_actions m JOIN reports r USING(report_id);
+    SELECT m.*,r.target_user_id,r.target_task_id,s.old_state,s.new_state
+    FROM moderation_actions m JOIN reports r USING(report_id)
+    JOIN (VALUES ('dismiss',NULL,NULL), ('hide','visible','hidden'),
+                 ('restore','hidden','visible'), ('suspend','active','suspended'),
+                 ('reactivate','suspended','active')) s(action_type,old_state,new_state)
+    USING(action_type);
 
 CREATE FUNCTION forbid_history_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'History is immutable' USING ERRCODE='23514'; END $$;
@@ -54,9 +68,11 @@ CREATE TRIGGER task_preserve BEFORE UPDATE ON tasks FOR EACH ROW EXECUTE FUNCTIO
 CREATE TRIGGER proposal_preserve BEFORE UPDATE ON proposals FOR EACH ROW EXECUTE FUNCTION preserve_references();
 CREATE TRIGGER assignment_preserve BEFORE UPDATE ON assignments FOR EACH ROW EXECUTE FUNCTION preserve_references();
 CREATE TRIGGER report_preserve BEFORE UPDATE ON reports FOR EACH ROW EXECUTE FUNCTION preserve_references();
+-- Validate a history stream without pretending the actor ID authenticates a caller.
+-- The application checks the session, active account and current agreement state.
 
 CREATE FUNCTION validate_assignment_event() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE client_id bigint; worker_id bigint; previous_state text; previous_time timestamptz;
+DECLARE client_id bigint; worker_id bigint; previous_state text; expected_state text; previous_time timestamptz;
         latest_delivery bigint; acceptance_time timestamptz;
 BEGIN
     SELECT t.owner_id,p.freelancer_id,a.accepted_at INTO client_id,worker_id,acceptance_time
@@ -65,11 +81,21 @@ BEGIN
     IF NOT FOUND THEN RETURN NEW; END IF; -- FK produces the missing-parent error.
     IF NEW.actor_id<>(CASE WHEN NEW.event_type IN ('started','delivery') THEN worker_id ELSE client_id END) THEN
         RAISE EXCEPTION 'Event actor is not the required participant' USING ERRCODE='23514'; END IF;
-    SELECT new_state INTO previous_state FROM assignment_events
+    SELECT old_state INTO expected_state FROM event_transitions WHERE event_type=NEW.event_type;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Unknown event type' USING ERRCODE='23514'; END IF;
+    SELECT new_state INTO previous_state FROM assignment_history
     WHERE assignment_id=NEW.assignment_id AND (event_type LIKE 'payment_%')=(NEW.event_type LIKE 'payment_%')
     ORDER BY event_id DESC LIMIT 1;
-    IF NEW.old_state IS DISTINCT FROM previous_state THEN
+    IF expected_state IS DISTINCT FROM previous_state THEN
         RAISE EXCEPTION 'History transition does not continue the stream' USING ERRCODE='23514'; END IF;
+    -- Ordering between the two streams matters as well.
+    IF NEW.event_type='started' AND NOT EXISTS (
+        SELECT 1 FROM assignment_events WHERE assignment_id=NEW.assignment_id AND event_type='payment_held'
+    ) THEN RAISE EXCEPTION 'Fund before starting' USING ERRCODE='23514'; END IF;
+    IF NEW.event_type IN ('payment_paid','payment_cancelled','payment_refunded') AND NOT EXISTS (
+        SELECT 1 FROM assignment_events WHERE assignment_id=NEW.assignment_id
+        AND event_type=CASE WHEN NEW.event_type='payment_paid' THEN 'completed' ELSE 'cancelled' END
+    ) THEN RAISE EXCEPTION 'Work decision must precede payment decision' USING ERRCODE='23514'; END IF;
     SELECT created_at INTO previous_time FROM assignment_events
     WHERE assignment_id=NEW.assignment_id ORDER BY event_id DESC LIMIT 1;
     IF NEW.created_at<acceptance_time OR NEW.created_at<previous_time THEN
@@ -98,4 +124,55 @@ BEGIN
     RETURN NEW;
 END $$;
 CREATE TRIGGER review_validate BEFORE INSERT ON reviews FOR EACH ROW EXECUTE FUNCTION validate_review();
+
+-- A transaction can perform several steps. Check its final state at commit.
+CREATE FUNCTION check_agreement() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE a assignments%ROWTYPE; work_state text; money_state text;
+BEGIN
+    SELECT * INTO a FROM assignments WHERE assignment_id=NEW.assignment_id;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM proposals p JOIN tasks t USING(task_id)
+        WHERE p.proposal_id=a.proposal_id AND p.status='accepted'
+          AND t.owner_id<>p.freelancer_id AND a.agreed_amount=p.proposed_amount
+          AND a.agreed_duration_days=p.estimated_days
+          AND t.status=CASE WHEN a.status='cancelled' THEN 'closed' ELSE 'assigned' END
+    ) THEN RAISE EXCEPTION 'Agreement does not match the selected offer and task' USING ERRCODE='23514'; END IF;
+    SELECT new_state INTO work_state FROM assignment_history
+        WHERE assignment_id=a.assignment_id AND event_type NOT LIKE 'payment_%' ORDER BY event_id DESC LIMIT 1;
+    SELECT new_state INTO money_state FROM assignment_history
+        WHERE assignment_id=a.assignment_id AND event_type LIKE 'payment_%' ORDER BY event_id DESC LIMIT 1;
+    IF a.status IS DISTINCT FROM work_state OR a.payment_status IS DISTINCT FROM money_state THEN
+        RAISE EXCEPTION 'Missing or inconsistent agreement history' USING ERRCODE='23514';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER agreement_consistent AFTER INSERT OR UPDATE ON assignments
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_agreement();
+CREATE CONSTRAINT TRIGGER events_consistent AFTER INSERT ON assignment_events
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_agreement();
+
+CREATE FUNCTION check_moderation_actor() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM users u JOIN reports r ON r.report_id=NEW.report_id
+        WHERE u.user_id=NEW.admin_id AND u.is_admin AND u.account_status='active'
+          AND NEW.created_at>=r.created_at
+          AND (NEW.action_type='dismiss'
+               OR (NEW.action_type IN ('hide','restore') AND r.target_task_id IS NOT NULL)
+               OR (NEW.action_type IN ('suspend','reactivate') AND r.target_user_id IS NOT NULL))
+    ) THEN RAISE EXCEPTION 'Invalid moderator, time or report target' USING ERRCODE='23514'; END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER moderation_validate BEFORE INSERT ON moderation_actions
+    FOR EACH ROW EXECUTE FUNCTION check_moderation_actor();
+
+CREATE FUNCTION protect_published_task() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status <> 'draft' THEN
+        RAISE EXCEPTION 'Only an unused draft can be deleted' USING ERRCODE='23514';
+    END IF;
+    RETURN OLD;
+END $$;
+CREATE TRIGGER draft_delete BEFORE DELETE ON tasks FOR EACH ROW EXECUTE FUNCTION protect_published_task();
 COMMIT;
