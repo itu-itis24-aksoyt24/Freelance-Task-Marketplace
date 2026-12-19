@@ -71,7 +71,7 @@ def seed(dsn=None, cursor=None):
                     taskstate, i == 14, created, published, now,
                 ),
             )
-            taskids.append(task)   
+            taskids.append(task)
             if state in ("draft", "closed") or i == 14:
                 continue
             offers = []
@@ -153,11 +153,8 @@ def seed(dsn=None, cursor=None):
             )
             if action:
                 insert(
-                    "INSERT INTO moderation_actions(report_id,admin_id,action_type,reason,old_state,new_state) VALUES(%s,%s,%s,%s,%s,%s)",
-                    (
-                        report, u["admin"], action, "Reviewed the complaint and recorded the decision.",
-                        "visible" if action == "hide" else None, "hidden" if action == "hide" else None,
-                    ),
+                    "INSERT INTO moderation_actions(report_id,admin_id,action_type,reason) VALUES(%s,%s,%s,%s)",
+                    (report, u["admin"], action, "Reviewed the complaint and recorded the decision."),
                 )
         counts = {}
         for table in TABLES:
@@ -171,10 +168,3 @@ if __name__ == "__main__":
     print("Seed committed:", counts)
     print("Local fixture account password:", password)
     print("Use this password with client@example.com, freelancer@example.com or admin@example.com on /login.")
-
-
-
-
-
-
-
