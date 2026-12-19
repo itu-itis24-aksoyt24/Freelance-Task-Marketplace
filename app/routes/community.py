@@ -76,9 +76,17 @@ def reports():
 def admin_reports():
     with transaction() as cur:
         queue = run_query(cur, 5, g.user["user_id"])
-        cur.execute("""SELECT r.*,u.display_name AS target_name,t.title AS target_title FROM reports r
-          LEFT JOIN users u ON u.user_id=r.target_user_id LEFT JOIN tasks t ON t.task_id=r.target_task_id
-          WHERE r.status='resolved' ORDER BY r.report_id DESC""")
+        cur.execute(
+            """SELECT r.report_id,r.reason,r.target_task_id,r.target_user_id,
+                      u.display_name AS target_name,t.title AS target_title,
+                      h.action_type,h.created_at,h.reason AS decision_reason,admin.display_name AS moderator,
+                      h.old_state,h.new_state,
+                      row_number() OVER (PARTITION BY r.report_id ORDER BY h.action_id DESC) AS position
+               FROM reports r JOIN moderation_history h USING(report_id)
+               JOIN users admin ON admin.user_id=h.admin_id
+               LEFT JOIN users u ON u.user_id=r.target_user_id LEFT JOIN tasks t ON t.task_id=r.target_task_id
+               WHERE r.status='resolved' ORDER BY h.action_id DESC"""
+        )
         resolved = cur.fetchall()
     return render_template("moderation.html", queue=queue, resolved=resolved)
 
@@ -91,8 +99,6 @@ def decision(report_id):
     flash("Decision recorded.")
     return redirect(url_for("community.admin_reports"))
 
-
-#lines 95-116 are below
 
 @bp.route("/admin/categories", methods=["GET", "POST"])
 @admin_required
