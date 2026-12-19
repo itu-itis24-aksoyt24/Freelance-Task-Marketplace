@@ -1,3 +1,83 @@
+def listings(cur, users, categories, now, rng):
+    ids = []
+    states = ["completed"]*80 + ["accepted"]*100 + ["in_progress"]*60 + ["submitted"]*40 + ["cancelled"]*20
+    # Keep the demo accounts free of unrelated generated work.
+    people = users[11:246]
+    for i in range(1500):
+        n = i - 1000
+        state = states[n] if 0 <= n < 300 else None
+        draft = 1300 <= i < 1400
+        closed = 1400 <= i < 1480
+        owner = rng.choice(people)
+        category = i % 10
+        _, _, base, titles, instructions = SERVICES[category]
+        title = titles[i // 10 % 5] + " for " + STUDIOS[i // 50]
+        brief = f"{instructions} We will provide a reference pack from {STUDIOS[i // 50]} before work begins."
+        budget = base + 100*rng.randrange(2, 25)
+        if i < len(FEATURED):
+            category, title, brief, budget = FEATURED[i]
+        if i == 0 or i == 1300 or n in (0, 75, 80, 140, 180, 240, 280):
+            owner = users[0]
+        if i == 1300:
+            title = "Translate a gallery guide"
+        if n == 75:
+            category, title = 0, "Translate the Hilltop Museum visitor map"
+            brief = "Prepare an English map legend and bilingual gallery labels for the new west wing."
+        status = "draft" if draft else "open"
+        if state:
+            status = "closed" if state == "cancelled" else "assigned"
+        elif closed:
+            status = "closed"
+
+        created = now - (5 + i % 21)*DAY
+        published = created + HOUR
+        if i < 1000:
+            published = now - timedelta(minutes=90 + i*21)
+            created = published - HOUR
+        if state:
+            created = now - (10 + n % 45)*DAY if state in ("completed", "cancelled") else now - 4*DAY
+            published = created + HOUR
+        deadline = published + 7*DAY if state or closed else now + (8 + i % 24)*DAY
+        if closed:
+            deadline = published + 3*DAY
+        decision = published + DAY
+        updated = created if draft else published
+        if state or closed:
+            updated = decision + HOUR if state == "cancelled" else decision
+        tid = insert(cur, """INSERT INTO tasks(owner_id,category_id,title,description,budget,deadline,status,
+                     created_at,published_at,updated_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING task_id AS id""",
+                     (owner, categories[category], title, brief, budget, deadline, status, created, None if draft else published, updated))
+        ids.append(tid)
+        if draft:
+            continue
+        count = [3, 5, 4, 2, 1, 6, 7, 0][i % 8] if i < 1000 else 4 if state else 3
+        specialists = [u for index, u in enumerate(users) if index >= 11 and index < 226 and index % 10 == category and u != owner]
+        bidders = rng.sample(specialists, count)
+        if i == 0:
+            bidders[:2] = users[1:3]
+        if state and owner == users[0]:
+            bidders[0] = users[1]
+        for j, worker in enumerate(bidders):
+            status = "pending"
+            if state:
+                status = "accepted" if j == 0 else "rejected"
+            elif closed:
+                status = "rejected"
+            elif j == 2 and i % 5 == 1:
+                status = "withdrawn"
+            price = budget * rng.randint(76, 105) // 100
+            days = rng.randint(3, 9)
+            placed = published + timedelta(minutes=8 + 10*j)
+            changed = decision if state or closed else placed + timedelta(minutes=5)
+            pid = insert(cur, """INSERT INTO proposals(task_id,freelancer_id,proposed_amount,estimated_days,message,
+                         status,created_at,updated_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING proposal_id AS id""",
+                         (tid, worker, price, days, rng.choice(MESSAGES), status, placed, changed))
+            if j == 0:
+                winner = (worker, pid, price, days)
+        if state:
+            agreement(cur, n, tid, owner, winner, decision, state)
+    return ids
+
 #Code below belongs to the end of file insert your code above this line.
 def moderation(cur, users, tasks, now):
     admins = [users[5], *users[246:]]
