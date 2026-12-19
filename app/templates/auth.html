@@ -10,12 +10,14 @@
             {% if register %}
                 <label>
                     Display name
-                    <input name="display_name" maxlength="80" required autocomplete="name">
+                    <input name="display_name" maxlength="80" required autocomplete="name" value="{{ request.form.get('display_name','') }}">
+                {% if errors.display_name %}<small role="alert" class="field-error">{{ errors.display_name }}</small>{% endif %}
                 </label>
             {% endif %}
             <label>
                 Email
-                <input type="email" name="email" maxlength="254" required autocomplete="email">
+                <input type="email" name="email" maxlength="254" required autocomplete="email" value="{{ request.form.get('email','') }}">
+                {% if errors.email %}<small role="alert" class="field-error">{{ errors.email }}</small>{% endif %}
             </label>
             <label>
                 Password
@@ -25,11 +27,17 @@
                        maxlength="128"
                        required
                        autocomplete="{{ 'new-password' if register else 'current-password' }}">
+                {% if errors.password %}<small role="alert" class="field-error">{{ errors.password }}</small>{% endif %}
             </label>
             {% if register %}
                 <small>Use at least 10 characters.</small>
             {% endif %}
             <button>{{ 'Create account' if register else 'Sign in' }}</button>
         </form>
+        {% if register %}
+            <p>Already a member? <a href="{{ url_for('auth.login',task=request.args.get('task',type=int),post=request.args.get('post',type=int)) }}">Sign in</a></p>
+        {% else %}
+            <p>New to QueryCrew? <a href="{{ url_for('auth.register',task=request.args.get('task',type=int),post=request.args.get('post',type=int)) }}">Create an account</a></p>
+        {% endif %}
     </section>
 {% endblock %}
