@@ -1,4 +1,4 @@
-"""Populate a fresh M3 database atomically with fictional data and valid workflows."""
+"""Populate a fresh database atomically with fictional data and valid workflows."""
 
 import sys
 from pathlib import Path
@@ -119,7 +119,7 @@ def seed_m3(dsn=None):
 
 if __name__ == "__main__":
     counts, password = seed_m3()
-    print("M3 seed committed:", counts)
+    print("Starter seed committed:", counts)
     print("Local fixture account password:", password)
     print("Log in as client@example.com, freelancer@example.com, admin@example.com or member01@example.com.")
     print("Fictional data; no money moved. Do not use these shared fixture credentials in a public deployment.")
