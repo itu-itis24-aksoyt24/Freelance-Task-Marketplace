@@ -1,17 +1,39 @@
 {% extends "base.html" %}
+{% from "macros.html" import listing, icon %}
 {% block content %}
-    <section class="hero">
-        <p class="eyebrow">YOUR NEXT COLLABORATION</p>
-        <h1>
-            Good work starts
-            <br>
-            with a clear brief.
-        </h1>
-        <p>Explore translation, design, development and data projects.</p>
-        <a class="button" href="/tasks">Explore available tasks →</a>
-    </section>
-    <section class="intro">
-        <h2>Find work that fits your skills</h2>
-        <p>Browse current briefs, compare budgets and find a project you can help bring to life.</p>
-    </section>
+<section class="hero">
+    <div>
+        <h1>Find your next<br><em>freelance task.</em></h1>
+        <p>Find freelance work or hire someone for your next project. No platform fees.</p>
+        <form class="finder" action="{{ url_for('tasks') }}">
+            {{ icon('search') }}
+            <input type="search" placeholder="Search tasks…" name="q" aria-label="Search tasks" maxlength="160">
+            <button>Search</button>
+        </form>
+        <div class="suggestions">
+            <strong>Popular</strong>
+            {% for name, query in [('Design','design'),('Translation','translate'),('Web development','responsive')] %}
+                <a href="{{ url_for('tasks',q=query) }}">{{ name }}</a>
+            {% endfor %}
+        </div>
+    </div>
+    <img src="{{ url_for('static',filename='studio.svg') }}" alt="">
+</section>
+<div class="heading">
+    <h2>Latest tasks</h2>
+    <a href="{{ url_for('tasks') }}">View all tasks {{ icon('arrow') }}</a>
+</div>
+<div class="cards">
+    {% for t in recent %}{{ listing(t) }}
+    {% else %}<p>{{ 'Listings are temporarily unavailable.' if unavailable else 'No open tasks yet.' }}</p>{% endfor %}
+</div>
+<section id="how">
+    <h2>How it works</h2>
+    <div class="cards">
+        <article><b>01</b><h3>Post or browse</h3><p>Describe your task and set a budget, or find work that fits your skills.</p></article>
+        <article><b>02</b><h3>Agree on the details</h3><p>Compare offers, choose a freelancer and fund the simulated payment.</p></article>
+        <article><b>03</b><h3>Deliver and review</h3><p>Share the work, request changes if needed and leave feedback after approval.</p></article>
+    </div>
+    <a class="button" href="{{ url_for('market.new_task') if g.user else url_for('auth.register') }}">{{ 'Post a task' if g.user else 'Create an account' }}</a>
+</section>
 {% endblock %}
