@@ -1,3 +1,57 @@
+"""Build the full fictional M4 dataset in one transaction, in a fresh database."""
+
+import os
+import random
+import secrets
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from werkzeug.security import generate_password_hash
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.db import transaction
+from app.services.history import append_event
+from scripts.seed_content import FEATURED, MESSAGES, NAMES, SERVICES, STUDIOS, SURNAMES
+from scripts.seed_demo import TABLES
+
+TARGETS = dict(zip(TABLES, [250, 10, 1500, 5000, 300, 1500, 900, 120, 80, 70]))
+DEMO = [
+    ("client", "Deniz Yılmaz"), ("freelancer", "Ece Demir"), ("other", "Mert Kaya"),
+    ("newcomer", "Selin Aydın"), ("secondclient", "Arda Can"), ("admin", "Demo Moderator"),
+    ("suspended", "Umut Yalın"),
+]
+DAY = timedelta(days=1)
+HOUR = timedelta(hours=1)
+
+
+def insert(cur, statement, params):
+    # All callers supply fixed SQL. Identity values need not start at 1.
+    cur.execute(statement, params)
+    return cur.fetchone()["id"]
+
+
+def accounts(cur, now, password):
+    users = []
+    for i in range(250):
+        email, name = DEMO[i] if i < len(DEMO) else (f"member{i:03}", f"{NAMES[i % 25]} {SURNAMES[i // 25]}")
+        admin = i == 5 or i >= 246
+        skills = SERVICES[i % 10][1]
+        bio = "Marketplace moderator." if admin else f"I work on {skills[0].lower()} and {skills[1].lower()} projects."
+        if i in (1, 2, 3):
+            skills = SERVICES[0][1]
+            bio = "Turkish and English translator specializing in cultural publications."
+        uid = insert(cur, """INSERT INTO users(email,display_name,biography,is_admin,password_hash,created_at)
+                    VALUES(%s,%s,%s,%s,%s,%s) RETURNING user_id AS id""",
+                     (email + "@example.com", name, bio, admin, generate_password_hash(password), now - (400-i)*DAY))
+        users.append(uid)
+        if i < 226 and not admin:
+            for label in skills:
+                cur.execute("INSERT INTO profile_entries(user_id,entry_type,label) VALUES(%s,'skill',%s)", (uid, label))
+            cur.execute("""INSERT INTO profile_entries(user_id,entry_type,label,url)
+                        VALUES(%s,'portfolio',%s,%s)""", (uid, f"{skills[0]} samples", f"https://example.com/portfolio/{i}"))
+    return users
+    
 def listings(cur, users, categories, now, rng):
     ids = []
     states = ["completed"]*80 + ["accepted"]*100 + ["in_progress"]*60 + ["submitted"]*40 + ["cancelled"]*20
