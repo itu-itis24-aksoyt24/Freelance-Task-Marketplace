@@ -1,5 +1,4 @@
 """Build the full fictional M4 dataset in one transaction, in a fresh database."""
-
 import os
 import random
 import secrets
@@ -51,7 +50,8 @@ def accounts(cur, now, password):
             cur.execute("""INSERT INTO profile_entries(user_id,entry_type,label,url)
                         VALUES(%s,'portfolio',%s,%s)""", (uid, f"{skills[0]} samples", f"https://example.com/portfolio/{i}"))
     return users
-    
+
+
 def listings(cur, users, categories, now, rng):
     ids = []
     states = ["completed"]*80 + ["accepted"]*100 + ["in_progress"]*60 + ["submitted"]*40 + ["cancelled"]*20
