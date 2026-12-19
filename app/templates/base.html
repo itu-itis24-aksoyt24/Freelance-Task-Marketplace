@@ -1,50 +1,48 @@
 <!doctype html>
 <html lang="en">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>
-            {% block title %}
-                QueryCrew · Freelance marketplace
-            {% endblock %}
-        </title>
-        <link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
-    </head>
-    <body>
-        <header>
-            <a class="brand" href="{{ url_for('index') }}">
-                QueryCrew
-                <span>Independent skills. Shared progress.</span>
-            </a>
-            <nav>
-                <a href="{{ url_for('tasks') }}">Find work</a>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{% block title %}QueryCrew · Freelance marketplace{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', filename='mark.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="{{ url_for('static',filename='app.js') }}" defer></script>
+</head>
+<body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site">
+        <div class="wrap bar">
+            <a class="brand" href="{{ url_for('index') }}"><img src="/static/mark.svg" alt="">QueryCrew</a>
+            <button hidden class="toggle quiet" aria-expanded="false" aria-controls="menu">Menu</button>
+            <nav id="menu" aria-label="Main">
+                <a href="{{ url_for('tasks') }}" {% if request.endpoint=='tasks' %}aria-current="page"{% endif %}>Find work</a>
                 {% if g.user %}
                     <a href="{{ url_for('market.dashboard') }}">Dashboard</a>
-                    <a href="{{ url_for('market.new_task') }}">Post a task</a>
-                    <a href="{{ url_for('community.profile',user_id=g.user.user_id) }}">My profile</a>
                     <a href="{{ url_for('community.reports') }}">Reports</a>
                     {% if g.user.is_admin %}
                         <a href="{{ url_for('community.admin_reports') }}">Moderation</a>
                         <a href="{{ url_for('community.categories') }}">Categories</a>
                     {% endif %}
+                    <a class="spacer" href="{{ url_for('community.profile',user_id=g.user.user_id) }}">My profile</a>
                     <form method="post" action="{{ url_for('auth.logout') }}">
                         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                        <button class="quiet">Sign out</button>
+                        <button class="link">Sign out</button>
                     </form>
+                    <a class="button" href="{{ url_for('market.new_task') }}">+ Post a task</a>
                 {% else %}
-                    <a href="{{ url_for('auth.login') }}">Sign in</a>
+                    <a href="{{ url_for('index') }}#how">How it works</a>
+                    <a class="spacer" href="{{ url_for('auth.login') }}">Sign in</a>
                     <a class="button" href="{{ url_for('auth.register') }}">Join QueryCrew</a>
                 {% endif %}
             </nav>
-        </header>
-        <main>
-            {% for message in get_flashed_messages() %}
-                <p class="notice" role="status">{{ message }}</p>
-            {% endfor %}
-            {% block content %}{% endblock %}
-        </main>
-        <footer>
-            QueryCrew · University project · Payments are simulated; no real money is charged or transferred.
-        </footer>
-    </body>
+        </div>
+    </header>
+    <main class="wrap {{ request.endpoint|replace('.','-') if request.endpoint else '' }}" id="content">
+        {% for message in get_flashed_messages() %}
+            <p class="notice" role="status">{{ message }}</p>
+        {% endfor %}
+        {% block content %}{% endblock %}
+    </main>
+    <footer><div class="wrap"><strong>QueryCrew</strong> <span>University project · Payments are simulated. No real money changes hands.</span></div></footer>
+</body>
 </html>
