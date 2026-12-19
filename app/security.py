@@ -28,8 +28,11 @@ def install_security(app):
                 )
                 g.user = cur.fetchone()
             if not g.user or g.user["account_status"] != "active":
+                suspended = g.user is not None
                 session.clear()
                 g.user = None
+                if suspended:
+                    abort(403, description="This account is suspended. Your session has ended.")
 
     @app.after_request
     def headers(response):
@@ -48,6 +51,8 @@ def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not g.user:
+            if request.method == "GET" and request.endpoint == "market.new_task":
+                return redirect(url_for("auth.login", post=1))
             return redirect(url_for("auth.login"))
         return view(*args, **kwargs)
 
