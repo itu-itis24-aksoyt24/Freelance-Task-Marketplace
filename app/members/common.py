@@ -1,6 +1,7 @@
 """Shared validation for member services. HTTP callers obtain actor_id from session."""
 
 from decimal import Decimal, InvalidOperation
+import re
 from app.services.acceptance import RuleViolation
 
 
@@ -21,8 +22,11 @@ def text(value, name, maximum):
 
 def amount(value):
     try:
-        result = Decimal(str(value))
-        if not result.is_finite() or result <= 0 or result > Decimal("9999999999.99") or result != result.quantize(Decimal(".01")):
+        raw = str(value).strip()
+        if not re.fullmatch(r"[0-9]{1,10}(?:[.][0-9]{1,2})?", raw):
+            raise ValueError()
+        result = Decimal(raw)
+        if result <= 0:
             raise ValueError()
         return result
     except (InvalidOperation, ValueError):
