@@ -25,6 +25,7 @@
             <button>Submit report</button>
         </form>
     </section>
+    <h2>Report history</h2>
     <div class="table-wrap">
         <table>
             <tr>
@@ -36,11 +37,12 @@
             </tr>
             {% for r in rows %}
                 <tr>
-                    <td>#{{ r.report_id }}</td>
-                    <td>{{ r.status }}</td>
-                    <td>{{ r.reason }}</td>
-                    <td>{{ r.action_type or 'Awaiting review' }}</td>
-                    <td>{{ r.decision_reason or '—' }}</td>
+                    <td data-label="Report">#{{ r.report_id }} · {{ 'Task' if r.target_task_id else 'User' }} #{{ r.target_task_id or r.target_user_id }}</td>
+                    <td data-label="Status">{{ r.status }}</td>
+                    <td data-label="Your reason">{{ r.reason }}</td>
+                    <td data-label="Decision">{{ r.action_type or 'Awaiting review' }}
+                        {% if r.decision_time %}<br>{{ r.decision_time.strftime('%Y-%m-%d %H:%M UTC') }}{% endif %}</td>
+                    <td data-label="Reason">{{ r.decision_reason or '—' }}</td>
                 </tr>
             {% else %}
                 <tr>

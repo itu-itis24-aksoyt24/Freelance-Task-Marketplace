@@ -3,8 +3,9 @@
 {% block content %}
     <p class="eyebrow">ADMINISTRATION</p>
     <h1>Moderation queue</h1>
+    <div class="jump"><a href="#open">Open reports ({{ queue|length }})</a><a href="#resolved">Decision history</a></div>
     {% for heading,rows in [('Open reports',queue),('Resolved reports / reversals',resolved)] %}
-        <h2>{{ heading }}</h2>
+        <h2 id="{{ 'open' if loop.first else 'resolved' }}">{{ heading }}</h2>
         <div class="cards">
             {% for r in rows %}
                 <article class="panel">
@@ -13,26 +14,32 @@
                         {{ r.target_name or r.target_title }} · {{ 'User #' if r.target_user_id else 'Task #' }}{{ r.target_user_id or r.target_task_id }}
                     </p>
                     <p class="preserve">{{ r.reason }}</p>
+                    <p><a href="{{ url_for('community.profile',user_id=r.target_user_id) if r.target_user_id else url_for('market.task_detail',task_id=r.target_task_id) }}">Inspect {{ 'account' if r.target_user_id else 'listing' }}</a></p>
                     {% if r.earlier_reports is defined %}
                         <p>{{ r.earlier_reports }} earlier reports · latest action: {{ r.latest_target_action or 'None' }}</p>
                     {% endif %}
-                    <form method="post" action="{{ url_for('community.decision',report_id=r.report_id) }}">
+                    {% if r.action_type is defined %}
+                        <p>{{ r.moderator }} · {{ r.action_type }} · {{ r.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</p>
+                        {% if r.old_state %}<p>{{ r.old_state }} → {{ r.new_state }}</p>{% endif %}
+                        <p class="preserve">{{ r.decision_reason }}</p>
+                    {% endif %}
+                    {% set pending = heading=="Open reports" %}
+                    {% if pending or (r.position==1 and r.action_type in ('hide','suspend')) %}
+                    <form method="post" data-confirm="Record this moderation decision?" action="{{ url_for('community.decision',report_id=r.report_id) }}">
                         {{ csrf() }}
                         <label>
                             Decision
                             <select name="action">
-                                {% if heading=="Open reports" %}
+                                {% if pending %}
                                     <option value="dismiss">Dismiss</option>
-                                {% endif %}
-                                {% if r.target_task_id %}
-                                    {% if heading=="Open reports" %}
+                                    {% if r.target_task_id and not r.is_hidden %}
                                         <option value="hide">Hide task</option>
-                                    {% endif %}
-                                    <option value="restore">Restore task</option>
-                                {% else %}
-                                    {% if heading=="Open reports" %}
+                                    {% elif r.target_user_id and not r.is_admin and r.account_status=='active' %}
                                         <option value="suspend">Suspend account</option>
                                     {% endif %}
+                                {% elif r.action_type=='hide' %}
+                                    <option value="restore">Restore task</option>
+                                {% else %}
                                     <option value="reactivate">Reactivate account</option>
                                 {% endif %}
                             </select>
@@ -43,6 +50,7 @@
                         </label>
                         <button>Record decision</button>
                     </form>
+                    {% endif %}
                 </article>
             {% else %}
                 <p>No reports in this section.</p>
