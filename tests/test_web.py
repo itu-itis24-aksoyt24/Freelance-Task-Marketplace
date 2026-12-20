@@ -60,9 +60,15 @@ class WebTests(unittest.TestCase):
         )
         return int(r.location.rsplit("/", 1)[1])
 
+    def accept_offer(self, task, proposal):
+        html = self.page(f"/tasks/{task}").get_data(as_text=True)
+        pattern = rf'action="/tasks/{task}/accept/{proposal}".*?name="offer_version" value="([^"]+)"'
+        version = re.search(pattern, html, re.S).group(1)
+        return self.post(f"/tasks/{task}/accept/{proposal}", {"offer_version": version})
+
     def agreement(self):
         self.identity(self.client)
-        r = self.post(f"/tasks/{self.task}/accept/{self.p1}")
+        r = self.accept_offer(self.task, self.p1)
         return int(r.location.rsplit("/", 1)[1])
 
     def test_register_login_logout_csrf_and_admin_injection(self):
@@ -92,7 +98,7 @@ class WebTests(unittest.TestCase):
         self.post(f"/proposals/{proposal}/edit", {"price": "850", "days": "3", "message": "Updated offer"})
         self.identity(self.client)
         self.assertIn(b"850", self.page(f"/tasks/{task}").data)
-        r = self.post(f"/tasks/{task}/accept/{proposal}")
+        r = self.accept_offer(task, proposal)
         a = int(r.location.rsplit("/", 1)[1])
         self.page(f"/assignments/{a}")
         self.post(f"/assignments/{a}/fund")
@@ -138,7 +144,7 @@ class WebTests(unittest.TestCase):
         self.post(f"/tasks/{task}/proposals", {"price": 90, "days": 2, "message": "Offer"})
         p = self.scalar("SELECT proposal_id FROM proposals WHERE task_id=%s", (task,))
         self.identity(self.client)
-        r = self.post(f"/tasks/{task}/accept/{p}")
+        r = self.accept_offer(task, p)
         a = int(r.location.rsplit("/", 1)[1])
         self.post(f"/assignments/{a}/fund")
         self.post(f"/assignments/{a}/cancel")
@@ -212,7 +218,7 @@ class WebTests(unittest.TestCase):
             session["_csrf"] = "worker-token"
         self.identity(self.admin)
         self.post(f"/admin/reports/{report}", {"action": "suspend", "reason": "Confirmed spam"})
-        self.assertEqual(worker_browser.get("/dashboard").status_code, 302)
+        self.assertEqual(worker_browser.get("/dashboard").status_code, 403)
         self.post(f"/admin/reports/{report}", {"action": "reactivate", "reason": "Appeal accepted"})
         self.assertEqual(self.scalar("SELECT account_status FROM users WHERE user_id=%s", (self.worker,)), "active")
 
