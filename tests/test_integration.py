@@ -27,7 +27,7 @@ class DatabaseTests(unittest.TestCase):
         c.autocommit = True
         with c.cursor() as q:
             for f in ["001_schema.sql", "002_history_and_guards.sql"]:
-                q.execute((Path(__file__).resolve().parents[1] / "sql" / f).read_text())
+                q.execute((Path(__file__).resolve().parents[1] / "sql" / f).read_text(encoding="utf-8"))
         c.close()
         self.client = self.scalar(
             "INSERT INTO users(email,password_hash,display_name) VALUES('c@example.com','test-only','Client') RETURNING user_id"
@@ -146,7 +146,7 @@ class DatabaseTests(unittest.TestCase):
         change_assignment(self.client, a, "revise", self.dsn, note="Please revise", delivery_id=e)
         with self.assertRaises(psycopg2.IntegrityError):
             self.scalar(
-                "INSERT INTO assignment_events(assignment_id,event_type,actor_id,old_state,new_state,related_delivery_id) VALUES(%s,'completed',%s,'submitted','completed',%s)",
+                "INSERT INTO assignment_events(assignment_id,event_type,actor_id,related_delivery_id) VALUES(%s,'completed',%s,%s)",
                 (a, self.client, e),
             )
 
