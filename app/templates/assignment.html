@@ -1,18 +1,32 @@
 {% extends "base.html" %}
 {% from 'macros.html' import csrf,action %}
 {% block content %}
-    <section class="panel">
+    <a class="back" href="{{ url_for('market.dashboard') }}">← Dashboard</a>
+    <section class="panel agreement">
         <p class="eyebrow">AGREEMENT #{{ a.assignment_id }}</p>
         <h1>{{ a.title }}</h1>
-        <p class="price">{{ a.agreed_amount }} TRY · {{ a.agreed_duration_days }} days from starting</p>
+        <p>Client <a href="{{ url_for('community.profile',user_id=a.owner_id) }}">{{ a.client_name }}</a>
+           · Freelancer <a href="{{ url_for('community.profile',user_id=a.freelancer_id) }}">{{ a.worker_name }}</a></p>
+        <p class="price">{{ a.agreed_amount|money }} · {{ a.agreed_duration_days }} days from starting</p>
         <div class="actions">
             <span class="badge">Work: {{ a.status }}</span>
             <span class="badge">Simulated payment: {{ a.payment_status }}</span>
         </div>
-        <p>Next step: {{ summary.next_action }} · {{ summary.revision_count }} revision requests</p>
-        {% if a.due_at %}
-            <p>Expected delivery: {{ a.due_at }} (UTC). Revisions retain the original due time.</p>
+        {% if a.status != 'cancelled' %}
+            {% set stage = 5 if a.status=='completed' else 4 if a.status=='submitted' else 3 if a.status=='in_progress' else 2 if a.payment_status=='held' else 1 %}
+            <ol class="progress" aria-label="Assignment progress">
+                {% for title in ['Accepted','Funded','In progress','Submitted','Completed'] %}
+                    <li class="{{ 'done' if loop.index<=stage else '' }}" {% if loop.index==stage %}aria-current="step"{% endif %}>
+                        {{ loop.index }}. {{ title }}
+                    </li>
+                {% endfor %}
+            </ol>
         {% endif %}
+        <p>Next step: {{ summary.next_action }} · {{ summary.revision_count }} revision request{{ '' if summary.revision_count==1 else 's' }}</p>
+        {% if a.due_at %}
+            <p>Expected delivery: {{ a.due_at|stamp }}. Revisions retain the original due time.</p>
+        {% endif %}
+        {% if a.status=="submitted" %}<a href="#event-{{ delivery_id }}">View latest delivery ↓</a>{% endif %}
         <p>All payment actions below are simulations. No real money is moved.</p>
         {% if g.user.user_id==a.owner_id %}
             <div class="actions">
@@ -24,7 +38,8 @@
                 {% endif %}
             </div>
             {% if a.status=="submitted" %}
-                <form method="post" action="{{ url_for('market.assignment_action',assignment_id=a.assignment_id,action='approve') }}">
+                <form method="post" data-confirm="Approve this delivery and release the simulated payment of {{ a.agreed_amount|money }}?"
+                      action="{{ url_for('market.assignment_action',assignment_id=a.assignment_id,action='approve') }}">
                     {{ csrf() }}
                     <input type="hidden" name="delivery_id" value="{{ delivery_id }}">
                     <button>Approve latest delivery and simulate release</button>
@@ -64,11 +79,11 @@
     <h2>Assignment timeline</h2>
     <ol class="timeline">
         {% for e in history %}
-            <li class="panel">
+            <li class="panel" id="event-{{ e.event_id }}">
                 <strong>{{ e.event_type|replace('_',' ')|title }}</strong>
-                <p>{{ e.old_state or 'Created' }} → {{ e.new_state }} · {{ e.created_at }} (UTC)</p>
+                <p>{{ e.old_state or 'Created' }} → {{ e.new_state }} · {{ e.created_at|stamp }}</p>
                 <small>
-                    Actor #{{ e.actor_id }} · Event #{{ e.event_id }}
+                    {{ a.client_name if e.actor_id==a.owner_id else a.worker_name }} · Event #{{ e.event_id }}
                     {% if e.related_delivery_id %}
                         · Decision on delivery #{{ e.related_delivery_id }}
                     {% endif %}
@@ -88,7 +103,7 @@
         <section class="panel narrow">
             <h2>Reviews</h2>
             {% for r in reviews %}
-                <p>{{ r.rating }}/5 · {{ r.review_text }}</p>
+                <p>{{ a.client_name if r.reviewer_id==a.owner_id else a.worker_name }} · {{ r.rating }}/5 · {{ r.review_text }}</p>
             {% endfor %}
             {% if g.user.user_id not in reviews|map(attribute="reviewer_id")|list %}
                 <form method="post" action="{{ url_for('market.review',assignment_id=a.assignment_id) }}">
