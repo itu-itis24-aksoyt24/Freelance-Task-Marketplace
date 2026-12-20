@@ -1,20 +1,23 @@
 {% extends "base.html" %}
+{% from 'macros.html' import action %}
 {% block content %}
     <div class="heading">
         <div>
             <p class="eyebrow">YOUR WORKSPACE</p>
-            <h1>Hello, {{ g.user.display_name }}</h1>
+            <h1>{{ g.user.display_name }}’s dashboard</h1>
             <p>Track the tasks you post and the proposals you submit.</p>
         </div>
         <a class="button" href="{{ url_for('market.new_task') }}">Create a task</a>
     </div>
+    <div class="jump"><a href="#client">Posted tasks</a><a href="#freelancer">My proposals</a></div>
     {% for role in ['client','freelancer'] %}
-        <h2>{{ 'Tasks you own' if role=='client' else 'Your freelance proposals' }}</h2>
+        <h2 id="{{ role }}">{{ 'Tasks you own' if role=='client' else 'Your freelance proposals' }}</h2>
         <div class="table-wrap">
             <table>
                 <thead>
                     <tr>
                         <th>Task</th>
+                        <th>Listing / offer</th>
                         <th>Work</th>
                         <th>Payment</th>
                         <th>Agreed amount</th>
@@ -24,21 +27,33 @@
                 <tbody>
                     {% for r in rows if r.activity_role==role %}
                         <tr>
-                            <td>
-                                <a href="{{ url_for('market.task_detail',task_id=r.task_id) }}">{{ r.title }}</a>
+                            {% set unavailable = role=='freelancer' and r.is_hidden %}
+                            <td data-label="Task">
+                                {% if unavailable %}
+                                    Hidden listing #{{ r.task_id }}
+                                {% else %}
+                                    <a href="{{ url_for('market.task_detail',task_id=r.task_id) }}">{{ r.title }}</a>
+                                {% endif %}
                             </td>
-                            <td>{{ r.assignment_status or 'No agreement' }}</td>
-                            <td>{{ r.payment_status or '—' }}</td>
-                            <td>{{ r.agreed_amount or '—' }}</td>
-                            <td>
-                                <a href="{{ url_for('market.assignment_detail',assignment_id=r.assignment_id) if r.assignment_id else url_for('market.task_detail',task_id=r.task_id) }}">
-                                    {{ r.next_action }}
-                                </a>
+                            <td data-label="Listing / offer">{{ r.proposal_status or r.task_status }}{{ ' · hidden' if r.is_hidden else '' }}</td>
+                            <td data-label="Work">{{ r.assignment_status or 'No agreement' }}</td>
+                            <td data-label="Payment">{{ r.payment_status or '—' }}</td>
+                            <td data-label="Agreed amount">{{ r.agreed_amount|money if r.agreed_amount else '—' }}</td>
+                            <td data-label="Next step">
+                                {% if r.assignment_id %}
+                                    <a href="{{ url_for('market.assignment_detail',assignment_id=r.assignment_id) }}">{{ r.next_action }}</a>
+                                {% elif not unavailable %}
+                                    <a href="{{ url_for('market.task_detail',task_id=r.task_id) }}">{{ r.next_action }}</a>
+                                {% elif r.proposal_status=='pending' %}
+                                    {{ action(url_for('market.proposal_action',proposal_id=r.proposal_id,action='withdraw'),'Withdraw proposal','quiet') }}
+                                {% else %}
+                                    Listing unavailable
+                                {% endif %}
                             </td>
                         </tr>
                     {% else %}
                         <tr>
-                            <td colspan="5">Nothing here yet.</td>
+                            <td colspan="6">Nothing here yet.</td>
                         </tr>
                     {% endfor %}
                 </tbody>
