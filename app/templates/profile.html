@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% from 'macros.html' import csrf,action,entry_fields %}
 {% block content %}
-    <section class="panel">
-        <p class="eyebrow">COMMUNITY PROFILE</p>
+    <section class="panel profile">
+        <span class="avatar">{{ person.display_name[0]|upper }}</span>
+        <span class="eyebrow">Community profile</span>
         <h1>{{ person.display_name }}</h1>
         <p class="preserve">{{ person.biography or 'No biography yet.' }}</p>
-        <p>{{ rating.average|round(2) if rating.average is not none else 'No rating yet' }} · {{ rating.count }} reviews</p>
+        <p>★ {{ rating.average|round(2) if rating.average is not none else 'No rating yet' }} · {{ rating.count }} {{ "review" if rating.count==1 else "reviews" }}</p>
     </section>
     {% if g.user and g.user.user_id==person.user_id %}
         <details class="panel">
