@@ -1,0 +1,13 @@
+210 state/role/action cases passed; 7 allowed, 203 rejected with unchanged state, terms, bid and history
+Audit A: PASS
+Audit B: PASS
+Audit C: PASS
+Audit D: PASS
+Audit E: PASS
+Audit F: PASS
+Audit G: PASS
+Audit H: PASS
+Audit I: PASS
+Audit J: PASS
+Audit K: PASS
+All 11 consistency audits passed.

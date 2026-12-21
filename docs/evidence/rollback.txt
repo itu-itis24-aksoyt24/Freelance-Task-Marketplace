@@ -1,0 +1,26 @@
+PASS acceptance HTTP 503, all ten tables unchanged, retry 302
+PASS funding HTTP 503, all ten tables unchanged, retry 302
+PASS start HTTP 503, all ten tables unchanged, retry 302
+PASS delivery HTTP 503, all ten tables unchanged, retry 302
+PASS revision HTTP 503, all ten tables unchanged, retry 302
+PASS release HTTP 503, all ten tables unchanged, retry 302
+PASS review HTTP 503, all ten tables unchanged, retry 302
+PASS unfunded cancellation HTTP 503, all ten tables unchanged, retry 302
+PASS refund HTTP 503, all ten tables unchanged, retry 302
+PASS hide HTTP 503, all ten tables unchanged, retry 302
+PASS restore HTTP 503, all ten tables unchanged, retry 302
+PASS suspend HTTP 503, all ten tables unchanged, retry 302
+PASS reactivate HTTP 503, all ten tables unchanged, retry 302
+PASS publish in same transaction as draft HTTP 503, all ten tables unchanged, retry 302
+Audit A: PASS
+Audit B: PASS
+Audit C: PASS
+Audit D: PASS
+Audit E: PASS
+Audit F: PASS
+Audit G: PASS
+Audit H: PASS
+Audit I: PASS
+Audit J: PASS
+Audit K: PASS
+All 11 consistency audits passed.

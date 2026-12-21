@@ -1,0 +1,22 @@
+Chromium 138.0.7204.0
+PASS mobile menu, keyboard search, budget sort and next page
+PASS registration, sign-out and mixed-case login
+PASS seven demonstration agreements
+Layout sweep: []
+PASS draft privacy, edit, publish, two bids, stale version, deliberate selection of costlier offer and private agreement
+PASS funding, start, 3 deliveries, 2 revisions, exactly one release and reciprocal reviews
+PASS hide, private access during hide, restore, reporter history, suspend, revoke session, reactivate and sign back in
+PASS unfunded cancellation and funded refund
+PASS 146 layout checks, no script errors or failed assets
+Audit A: PASS
+Audit B: PASS
+Audit C: PASS
+Audit D: PASS
+Audit E: PASS
+Audit F: PASS
+Audit G: PASS
+Audit H: PASS
+Audit I: PASS
+Audit J: PASS
+Audit K: PASS
+All 11 consistency audits passed.

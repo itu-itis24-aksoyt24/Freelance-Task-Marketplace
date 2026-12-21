@@ -1,0 +1,126 @@
+CREATE ROLE
+CREATE ROLE
+CREATE DATABASE
+CREATE DATABASE
+Applied 001_schema.sql and 002_history_and_guards.sql atomically.
+Committed: {'users': 250, 'categories': 10, 'tasks': 1500, 'proposals': 5000, 'assignments': 300, 'assignment_events': 1500, 'profile_entries': 900, 'reviews': 120, 'reports': 80, 'moderation_actions': 70}
+Use client@example.com, freelancer@example.com, newcomer@example.com or admin@example.com.
+Sample accounts and payments are fictional. Keep this server local.
+postgres (PostgreSQL) 16.2
+Python 3.12.16
+PASS: querycrew_app has the expected table permissions and cannot grant admin status.
+Audit A: PASS
+Audit B: PASS
+Audit C: PASS
+Audit D: PASS
+Audit E: PASS
+Audit F: PASS
+Audit G: PASS
+Audit H: PASS
+Audit I: PASS
+Audit J: PASS
+Audit K: PASS
+All 11 consistency audits passed.
+Q01: 3 rows
+Q02: 1 rows
+Q03: 20 rows
+Q04: 9 rows
+Q05: 30 rows
+Q06: 2 rows
+users: 250 rows
+categories: 10 rows
+tasks: 1500 rows
+proposals: 5000 rows
+assignments: 300 rows
+assignment_events: 1500 rows
+profile_entries: 900 rows
+reviews: 120 rows
+reports: 80 rows
+moderation_actions: 70 rows
+
+----------------------------------------------------------------------
+Ran 95 tests in 14.710s
+
+OK
+BEGIN
+CREATE FUNCTION
+psql:tests/schema_checks.sql:63: NOTICE:  PASS: keys, payment matrix, transitions, derived actors, history guards and participant reviews
+DO
+                             result                             
+----------------------------------------------------------------
+ PASS: constraint checks completed; fixture will be rolled back
+(1 row)
+
+ROLLBACK
+taner ROLLED BACK: SQL executed; fixture data remains unchanged (identity counters may advance).
+koray ROLLED BACK: SQL executed; fixture data remains unchanged (identity counters may advance).
+suleyman ROLLED BACK: SQL executed; fixture data remains unchanged (identity counters may advance).
+erdem ROLLED BACK: SQL executed; fixture data remains unchanged (identity counters may advance).
+baris ROLLED BACK: SQL executed; fixture data remains unchanged (identity counters may advance).
+refund ROLLED BACK: no demo rows kept; identity counters may advance. No actual money moved.
+cancel-unfunded ROLLED BACK: no demo rows kept; identity counters may advance. No actual money moved.
+complete ROLLED BACK: no demo rows kept; identity counters may advance. No actual money moved.
+Audit A: PASS
+Audit B: PASS
+Audit C: PASS
+Audit D: PASS
+Audit E: PASS
+Audit F: PASS
+Audit G: PASS
+Audit H: PASS
+Audit I: PASS
+Audit J: PASS
+Audit K: PASS
+All 11 consistency audits passed.
+210 state/role/action cases passed; 7 allowed, 203 rejected with unchanged state, terms, bid and history
+Audit A: PASS
+Audit B: PASS
+Audit C: PASS
+Audit D: PASS
+Audit E: PASS
+Audit F: PASS
+Audit G: PASS
+Audit H: PASS
+Audit I: PASS
+Audit J: PASS
+Audit K: PASS
+All 11 consistency audits passed.
+150 paired HTTP races passed Counter({(400, 302): 90, (302, 400): 50, (409, 302): 6, (302, 409): 4})
+Audit A: PASS
+Audit B: PASS
+Audit C: PASS
+Audit D: PASS
+Audit E: PASS
+Audit F: PASS
+Audit G: PASS
+Audit H: PASS
+Audit I: PASS
+Audit J: PASS
+Audit K: PASS
+All 11 consistency audits passed.
+PASS publish in same transaction as draft HTTP 503, all ten tables unchanged, retry 302
+Audit A: PASS
+Audit B: PASS
+Audit C: PASS
+Audit D: PASS
+Audit E: PASS
+Audit F: PASS
+Audit G: PASS
+Audit H: PASS
+Audit I: PASS
+Audit J: PASS
+Audit K: PASS
+All 11 consistency audits passed.
+PASS 146 layout checks, no script errors or failed assets
+Audit A: PASS
+Audit B: PASS
+Audit C: PASS
+Audit D: PASS
+Audit E: PASS
+Audit F: PASS
+Audit G: PASS
+Audit H: PASS
+Audit I: PASS
+Audit J: PASS
+Audit K: PASS
+All 11 consistency audits passed.
