@@ -53,6 +53,9 @@ BEGIN
     PERFORM pg_temp.expect_integrity_failure(format('INSERT INTO reports(reporter_id,target_user_id,target_task_id,reason) VALUES(%s,%s,%s,''Two targets'')',c,w,t));
     INSERT INTO reports(reporter_id,target_task_id,reason) VALUES(c,t,'Complaint') RETURNING report_id INTO r;
     PERFORM pg_temp.expect_integrity_failure(format('INSERT INTO moderation_actions(report_id,admin_id,action_type,old_state,new_state,reason) VALUES(%s,%s,''hide'',NULL,''hidden'',''Missing state'')',r,outsider));
+    ASSERT (SELECT old_state='held' AND new_state='paid' FROM assignment_history
+        WHERE assignment_id=a AND event_type='payment_paid'),'Payment transition';
+    SET CONSTRAINTS ALL IMMEDIATE;
     RAISE NOTICE 'PASS: keys, payment matrix, transitions, actor/history guards and participant reviews';
 END $$;
 SELECT 'PASS: constraint checks completed; fixture will be rolled back' AS result;
