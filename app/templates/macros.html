@@ -2,7 +2,10 @@
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 {% endmacro %}
 {% macro action(url,label,kind='') %}
-    <form method="post" action="{{ url }}">
+    <form method="post" action="{{ url }}"
+          {% if kind=="danger" or label in ("Withdraw proposal","Close task","Delete if unused","Delete entry") %}
+              data-confirm="{{ label }}? This action will be saved."
+          {% endif %}>
         {{ csrf() }}
         <button class="{{ kind }}">{{ label }}</button>
     </form>
@@ -23,4 +26,41 @@
         Portfolio URL (only for portfolio entries)
         <input name="url" type="url" maxlength="2048" value="{{ entry.url or '' if entry else '' }}">
     </label>
+{% endmacro %}
+
+{% macro icon(key) %}
+    {% set paths = {
+        "search":"M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
+        "arrow":"M3 12h18m-7-7 7 7-7 7",
+        "calendar":"M4 5h16v16H4zM4 10h16M8 3v4m8-4v4",
+        "offers":"M4 4h16v13H9l-5 4zM8 9h8m-8 4h5",
+        "Translation":"M2 5h13M8 2v3m4 0Q11 13 3 17M5 9q2 4 6 6m1 6 5-12 5 12m-8-4h6",
+        "Graphic Design":"M4 5l9 3 5 7-4 4-7-5zM4 5l7 7m5 9 5-5m-10-5a1 1 0 1 0 1 1",
+        "Web Development":"M7 7l-5 5 5 5m10-10 5 5-5 5m-3-14-4 18",
+        "Data Analysis":"M3 3v18h18M8 16v-5m5 5V5m5 11V9",
+        "Writing & Editing":"M4 17L17 4l3 3L7 20l-4 1zm10-10 3 3M12 21h9",
+        "Video & Audio":"M3 6h12v12H3zm12 4 6-4v12l-6-4z",
+        "UI & UX":"M3 4h18v16H3zM3 9h18M9 9v11",
+        "Marketing":"M3 9h5l12-5v16L8 15H3zM7 15l2 6",
+        "Photography":"M3 7h5l2-3h4l2 3h5v13H3zm13 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+        "default":"M3 7h18v13H3zM8 7V4h8v3M3 13h18m-9-2v4"
+    } %}
+    <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="{{ paths.get(key,paths.default) }}"/>
+    </svg>
+{% endmacro %}
+
+{% macro listing(t) %}
+    <article class="listing panel">
+        <div class="row">
+            <div class="category"><span class="symbol" data-category="{{ t.name }}">{{ icon(t.name) }}</span>{{ t.name }}</div>
+            <span class="muted">{{ t.published_at|age }}</span>
+        </div>
+        <h3><a href="{{ url_for('market.task_detail',task_id=t.task_id) }}">{{ t.title }}</a></h3>
+        <p class="clamp">{{ t.description }}</p>
+        <div class="row meta">
+            <strong>{{ t.budget|money }}</strong>
+            <span>{{ icon('offers') }} {{ t.offer_count }} proposal{{ '' if t.offer_count==1 else 's' }}</span>
+        </div>
+    </article>
 {% endmacro %}
