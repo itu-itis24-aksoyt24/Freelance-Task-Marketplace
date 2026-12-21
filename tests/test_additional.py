@@ -1,3 +1,5 @@
+"""Additional PostgreSQL regression tests: races, failures, privacy and bad inputs."""
+
 import os
 import re
 import unittest
@@ -43,7 +45,7 @@ class AdditionalTests(unittest.TestCase):
             return list(pool.map(invoke, actions))
 
     def audit(self):
-        source = (Path(__file__).resolve().parents[1] / "sql/004_data_audit.sql").read_text()
+        source = (Path(__file__).resolve().parents[1] / "sql/004_data_audit.sql").read_text(encoding="utf-8")
         statements = [q.strip() for q in re.sub(r"--[^\n]*", "", source).split(";") if q.strip()]
         with transaction(self.dsn) as cur:
             for i, query in enumerate(statements):
@@ -190,7 +192,7 @@ class AdditionalTests(unittest.TestCase):
             self.action(self.client, a, "approve", delivery_id=other_delivery)
         with self.assertRaises(psycopg2.IntegrityError):
             self.scalar(
-                "INSERT INTO assignment_events(assignment_id,actor_id,event_type,old_state,new_state,related_delivery_id) VALUES(%s,%s,'completed','submitted','completed',%s)",
+                "INSERT INTO assignment_events(assignment_id,actor_id,event_type,related_delivery_id) VALUES(%s,%s,'completed',%s)",
                 (a, self.client, other_delivery),
             )
         self.assertIsNotNone(d)
