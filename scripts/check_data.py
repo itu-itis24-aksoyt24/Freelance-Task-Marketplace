@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.db import transaction
 
-source = (Path(__file__).resolve().parents[1] / "sql/004_data_audit.sql").read_text()
+source = (Path(__file__).resolve().parents[1] / "sql/004_data_audit.sql").read_text(encoding="utf-8")
 queries = [q.strip() for q in re.sub(r"--[^\n]*", "", source).split(";") if q.strip()]
 failures = 0
 with transaction() as cur:
