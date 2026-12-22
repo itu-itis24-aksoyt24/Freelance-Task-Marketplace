@@ -56,6 +56,10 @@ def task_change(cur, actor, task_id, action, values):
     if task["status"] not in ("draft", "open"):
         raise RuleViolation("Closed tasks cannot be reopened or edited.")
     if action == "edit":
+        # The task lock also serializes this check with new offers and withdrawals.
+        cur.execute("SELECT 1 FROM proposals WHERE task_id=%s AND status='pending' LIMIT 1", (task_id,))
+        if cur.fetchone():
+            raise RuleViolation("This brief has pending offers. Close it and post a new task to change the terms.")
         category = integer(values.get("category_id"))
         due = deadline(values.get("deadline"))
         cur.execute("SELECT is_active FROM categories WHERE category_id=%s FOR SHARE", (category,))
