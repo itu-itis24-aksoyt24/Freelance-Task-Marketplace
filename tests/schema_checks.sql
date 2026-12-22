@@ -24,26 +24,25 @@ BEGIN
     INSERT INTO assignments(task_id,proposal_id,agreed_amount,agreed_duration_days) VALUES(t,p,90,2) RETURNING assignment_id INTO a;
     UPDATE proposals SET status='accepted' WHERE proposal_id=p;
     UPDATE tasks SET status='assigned' WHERE task_id=t;
-    INSERT INTO assignment_events(assignment_id,actor_id,event_type)
-    VALUES(a,c,'accepted'),(a,c,'payment_created');
-    ASSERT (SELECT count(*)=2 FROM assignment_history WHERE assignment_id=a AND actor_id=c),'Stored initial actor';
+    INSERT INTO assignment_events(assignment_id,event_type)
+    VALUES(a,'accepted'),(a,'payment_created');
+    ASSERT (SELECT count(*)=2 FROM assignment_history WHERE assignment_id=a AND actor_id=c),'Derived initial actor';
     PERFORM pg_temp.expect_integrity_failure(format('UPDATE assignments SET agreed_amount=99 WHERE assignment_id=%s',a));
     PERFORM pg_temp.expect_integrity_failure(format('UPDATE tasks SET title=''Changed'' WHERE task_id=%s',t));
     PERFORM pg_temp.expect_integrity_failure(format('UPDATE assignments SET status=''in_progress'',started_at=clock_timestamp() WHERE assignment_id=%s',a));
     PERFORM pg_temp.expect_integrity_failure(format('UPDATE assignments SET payment_status=''paid'' WHERE assignment_id=%s',a));
     PERFORM pg_temp.expect_integrity_failure(format('INSERT INTO reviews(assignment_id,reviewer_id,reviewee_id,rating,review_text) VALUES(%s,%s,%s,5,''Premature'')',a,c,w));
     UPDATE assignments SET payment_status='held' WHERE assignment_id=a;
-    PERFORM pg_temp.expect_integrity_failure(format('INSERT INTO assignment_events(assignment_id,actor_id,event_type) VALUES(%s,%s,''payment_held'')',a,w));
-    INSERT INTO assignment_events(assignment_id,actor_id,event_type) VALUES(a,c,'payment_held');
+    INSERT INTO assignment_events(assignment_id,event_type) VALUES(a,'payment_held');
     UPDATE assignments SET status='in_progress',started_at=clock_timestamp() WHERE assignment_id=a;
-    INSERT INTO assignment_events(assignment_id,actor_id,event_type) VALUES(a,w,'started');
+    INSERT INTO assignment_events(assignment_id,event_type) VALUES(a,'started');
     UPDATE assignments SET status='submitted' WHERE assignment_id=a;
-    INSERT INTO assignment_events(assignment_id,actor_id,event_type,note)
-    VALUES(a,w,'delivery','Final deliverable') RETURNING event_id INTO d;
+    INSERT INTO assignment_events(assignment_id,event_type,note)
+    VALUES(a,'delivery','Final deliverable') RETURNING event_id INTO d;
     UPDATE assignments SET status='completed',payment_status='paid',completed_at=clock_timestamp() WHERE assignment_id=a;
-    INSERT INTO assignment_events(assignment_id,actor_id,event_type,related_delivery_id)
-    VALUES(a,c,'completed',d);
-    INSERT INTO assignment_events(assignment_id,actor_id,event_type) VALUES(a,c,'payment_paid');
+    INSERT INTO assignment_events(assignment_id,event_type,related_delivery_id)
+    VALUES(a,'completed',d);
+    INSERT INTO assignment_events(assignment_id,event_type) VALUES(a,'payment_paid');
     PERFORM pg_temp.expect_integrity_failure(format('UPDATE assignments SET payment_status=''held'' WHERE assignment_id=%s',a));
     PERFORM pg_temp.expect_integrity_failure(format('DELETE FROM assignment_events WHERE assignment_id=%s',a));
     PERFORM pg_temp.expect_integrity_failure(format('INSERT INTO reviews(assignment_id,reviewer_id,reviewee_id,rating,review_text) VALUES(%s,%s,%s,5,''Outsider'')',a,outsider,w));
