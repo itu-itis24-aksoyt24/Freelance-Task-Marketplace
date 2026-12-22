@@ -55,8 +55,12 @@ BEGIN
     PERFORM pg_temp.expect_integrity_failure(format('INSERT INTO moderation_actions(report_id,admin_id,action_type,reason) VALUES(%s,%s,''hide'',''Unauthorized action'')',r,outsider));
     ASSERT (SELECT old_state='held' AND new_state='paid' FROM assignment_history
         WHERE assignment_id=a AND event_type='payment_paid'),'Payment transition';
+        ASSERT (SELECT count(*)=2 FROM assignment_history WHERE assignment_id=a AND actor_id=w
+            AND event_type IN ('started','delivery')), 'Derived freelancer';
+    ASSERT (SELECT count(*)=5 FROM assignment_history WHERE assignment_id=a AND actor_id=c),
+            'Derived client';
     SET CONSTRAINTS ALL IMMEDIATE;
-    RAISE NOTICE 'PASS: keys, payment matrix, transitions, actor/history guards and participant reviews';
+    RAISE NOTICE 'PASS: keys, payment matrix, transitions, derived actors, history guards and participant reviews';
 END $$;
 SELECT 'PASS: constraint checks completed; fixture will be rolled back' AS result;
 ROLLBACK;
