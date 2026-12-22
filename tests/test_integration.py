@@ -146,8 +146,8 @@ class DatabaseTests(unittest.TestCase):
         change_assignment(self.client, a, "revise", self.dsn, note="Please revise", delivery_id=e)
         with self.assertRaises(psycopg2.IntegrityError):
             self.scalar(
-                "INSERT INTO assignment_events(assignment_id,event_type,actor_id,related_delivery_id) VALUES(%s,'completed',%s,%s)",
-                (a, self.client, e),
+                "INSERT INTO assignment_events(assignment_id,event_type,related_delivery_id) VALUES(%s,'completed',%s)",
+                (a, e),
             )
 
     def test_flask_public_pages(self):
