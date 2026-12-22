@@ -49,6 +49,10 @@ class WebTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.data.decode()[:1000])
         return r
 
+    def task_version(self, task):
+        page = self.page(f"/tasks/{task}").data
+        return re.search(rb'name="task_version" value="([^"]+)"', page)[1].decode()
+
     def new_task(self):
         self.identity(self.client)
         r = self.post(
@@ -93,7 +97,7 @@ class WebTests(unittest.TestCase):
         task = self.new_task()
         self.page(f"/tasks/{task}")
         self.identity(self.worker)
-        self.post(f"/tasks/{task}/proposals", {"price": "900", "days": "3", "message": "I can translate this."})
+        self.post(f"/tasks/{task}/proposals", {"task_version": self.task_version(task), "price": "900", "days": "3", "message": "I can translate this."})
         proposal = self.scalar("SELECT proposal_id FROM proposals WHERE task_id=%s", (task,))
         self.post(f"/proposals/{proposal}/edit", {"price": "850", "days": "3", "message": "Updated offer"})
         self.identity(self.client)
@@ -141,7 +145,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.scalar("SELECT payment_status FROM assignments WHERE assignment_id=%s", (a,)), "cancelled")
         task = self.new_task()
         self.identity(self.worker)
-        self.post(f"/tasks/{task}/proposals", {"price": 90, "days": 2, "message": "Offer"})
+        self.post(f"/tasks/{task}/proposals", {"task_version": self.task_version(task), "price": 90, "days": 2, "message": "Offer"})
         p = self.scalar("SELECT proposal_id FROM proposals WHERE task_id=%s", (task,))
         self.identity(self.client)
         r = self.accept_offer(task, p)
