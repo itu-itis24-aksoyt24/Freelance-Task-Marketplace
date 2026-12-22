@@ -156,7 +156,7 @@ class FinalWorkflowTests(unittest.TestCase):
         task = test_web.WebTests.new_task(self)
         self.identity(self.worker)
         self.assertIn(b"Leave feedback", self.page("/dashboard").data)
-        self.post(f"/tasks/{task}/proposals", dict(message="Ready", price=120, days=1))
+        self.post(f"/tasks/{task}/proposals", dict(message="Ready", price=120, days=1, task_version=test_web.WebTests.task_version(self, task)))
         self.identity(self.client)
         self.assertIn(b"4.00", self.page(f"/tasks/{task}").data)
 
@@ -219,7 +219,36 @@ class FinalWorkflowTests(unittest.TestCase):
         self.assertEqual(page.data.count(b'class="listing panel"'), 20)
         self.assertIn(b"page=2&amp;q=Translation&amp;maximum=120&amp;sort=budget_low", page.data)
 
+    def test_pending_offers_lock_brief_until_all_withdraw(self):
+        form = dict(title="New scope", description="100 pages", category_id=self.cat,
+                    budget=300, deadline="2035-01-01T12:00")
+        for bidder, proposal in [(self.worker, self.p1), (self.other, self.p2)]:
+            self.identity(self.client)
+            self.post(f"/tasks/{self.task}/edit", form, 400)
+            self.assertEqual(self.scalar("SELECT title FROM tasks"), "Task")
+            self.identity(bidder)
+            self.post(f"/proposals/{proposal}/withdraw")
+        self.identity(self.client)
+        self.post(f"/tasks/{self.task}/edit", form)
+        self.assertEqual(self.scalar("SELECT title FROM tasks"), "New scope")
+
+    def test_bid_requires_current_brief(self):
+        task = test_web.WebTests.new_task(self)
+        self.identity(self.worker)
+        old = test_web.WebTests.task_version(self, task)
+        self.identity(self.client)
+        self.post(f"/tasks/{task}/edit", dict(title="New scope", description="100 pages",
+                  category_id=self.cat, budget=300, deadline="2035-01-01T12:00"))
+        self.identity(self.worker)
+        path = f"/tasks/{task}/proposals"
+        bid = dict(price=200, days=3, message="Ready")
+        self.post(path, bid, 400)
+        self.post(path, dict(bid, task_version=old), 400)
+        self.assertEqual(self.scalar("SELECT count(*) FROM proposals WHERE task_id=%s", (task,)), 0)
+        self.post(path, dict(bid, task_version=test_web.WebTests.task_version(self, task)))
+
     def test_current_inactive_category_can_stay_on_open_task(self):
+        self.scalar("DELETE FROM proposals")
         self.scalar("UPDATE categories SET is_active=false")
         self.identity(self.client)
         path = f"/tasks/{self.task}/edit"
