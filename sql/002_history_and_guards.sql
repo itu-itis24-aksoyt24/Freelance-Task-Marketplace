@@ -68,19 +68,16 @@ CREATE TRIGGER task_preserve BEFORE UPDATE ON tasks FOR EACH ROW EXECUTE FUNCTIO
 CREATE TRIGGER proposal_preserve BEFORE UPDATE ON proposals FOR EACH ROW EXECUTE FUNCTION preserve_references();
 CREATE TRIGGER assignment_preserve BEFORE UPDATE ON assignments FOR EACH ROW EXECUTE FUNCTION preserve_references();
 CREATE TRIGGER report_preserve BEFORE UPDATE ON reports FOR EACH ROW EXECUTE FUNCTION preserve_references();
--- Validate a history stream without pretending the actor ID authenticates a caller.
+-- Actors are derived from immutable participants. Flask checks who may act.
 -- The application checks the session, active account and current agreement state.
 
 CREATE FUNCTION validate_assignment_event() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE client_id bigint; worker_id bigint; previous_state text; expected_state text; previous_time timestamptz;
+DECLARE previous_state text; expected_state text; previous_time timestamptz;
         latest_delivery bigint; acceptance_time timestamptz;
 BEGIN
-    SELECT t.owner_id,p.freelancer_id,a.accepted_at INTO client_id,worker_id,acceptance_time
-    FROM assignments a JOIN tasks t USING(task_id) JOIN proposals p ON p.proposal_id=a.proposal_id
-    WHERE a.assignment_id=NEW.assignment_id FOR UPDATE OF a;
+    SELECT a.accepted_at INTO acceptance_time
+    FROM assignments a WHERE a.assignment_id=NEW.assignment_id FOR UPDATE;
     IF NOT FOUND THEN RETURN NEW; END IF; -- FK produces the missing-parent error.
-    IF NEW.actor_id<>(CASE WHEN NEW.event_type IN ('started','delivery') THEN worker_id ELSE client_id END) THEN
-        RAISE EXCEPTION 'Event actor is not the required participant' USING ERRCODE='23514'; END IF;
     SELECT old_state INTO expected_state FROM event_transitions WHERE event_type=NEW.event_type;
     IF NOT FOUND THEN RAISE EXCEPTION 'Unknown event type' USING ERRCODE='23514'; END IF;
     SELECT new_state INTO previous_state FROM assignment_history
