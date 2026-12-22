@@ -192,8 +192,8 @@ class AdditionalTests(unittest.TestCase):
             self.action(self.client, a, "approve", delivery_id=other_delivery)
         with self.assertRaises(psycopg2.IntegrityError):
             self.scalar(
-                "INSERT INTO assignment_events(assignment_id,actor_id,event_type,related_delivery_id) VALUES(%s,%s,'completed',%s)",
-                (a, self.client, other_delivery),
+                "INSERT INTO assignment_events(assignment_id,event_type,related_delivery_id) VALUES(%s,'completed',%s)",
+                (a, other_delivery),
             )
         self.assertIsNotNone(d)
         self.audit()
@@ -221,7 +221,7 @@ class AdditionalTests(unittest.TestCase):
         with self.assertRaises(psycopg2.IntegrityError):
             self.scalar("UPDATE assignments SET started_at=started_at+interval '1 second' WHERE assignment_id=%s", (a,))
         with self.assertRaises(psycopg2.IntegrityError):
-            self.scalar("UPDATE assignment_events SET actor_id=%s WHERE event_id=%s", (self.client, d))
+            self.scalar("UPDATE assignment_events SET note=%s WHERE event_id=%s", ("Changed", d))
         self.audit()
 
     def test_invalid_search_input_is_client_error(self):
