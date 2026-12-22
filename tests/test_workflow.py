@@ -43,7 +43,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((row["status"], row["payment_status"]), ("completed", "paid"))
         self.assertEqual(self.scalar("SELECT count(*) FROM assignment_events WHERE assignment_id=%s", (a,)), 9)
         self.assertEqual(
-            self.scalar("SELECT actor_id FROM assignment_events WHERE assignment_id=%s AND event_type='started'", (a,)), self.worker
+            self.scalar("SELECT actor_id FROM assignment_history WHERE assignment_id=%s AND event_type='started'", (a,)), self.worker
         )
         self.assertEqual(
             self.scalar("SELECT old_state FROM assignment_history WHERE assignment_id=%s AND event_type='payment_paid'", (a,)), "held"
@@ -125,8 +125,8 @@ class WorkflowTests(unittest.TestCase):
                 self.scalar("UPDATE assignments SET " + fragment + " WHERE assignment_id=%s", (a,))
         with self.assertRaises(psycopg2.IntegrityError):
             self.scalar(
-                """INSERT INTO assignment_events(assignment_id,actor_id,event_type)
-                VALUES(%s,%s,'payment_paid')""", (a, self.client),
+                """INSERT INTO assignment_events(assignment_id,event_type)
+                VALUES(%s,'payment_paid')""", (a,),
             )
 
     def test_reviews_require_completed_participants(self):
