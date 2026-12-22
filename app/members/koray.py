@@ -4,7 +4,7 @@ from app.members.common import active, text, amount
 from app.services.acceptance import RuleViolation
 
 
-def create_proposal(cur, actor_id, task_id, price, days, message):
+def create_proposal(cur, actor_id, task_id, price, days, message, *, task_version=None):
     active(cur, actor_id)
     price = amount(price)
     message = text(message, "Message", 5000)
@@ -16,6 +16,8 @@ def create_proposal(cur, actor_id, task_id, price, days, message):
     now = cur.fetchone()["now"]
     if not task or task["owner_id"] == actor_id or task["status"] != "open" or task["is_hidden"] or task["deadline"] <= now:
         raise RuleViolation("Choose an available task belonging to another user.")
+    if task_version is not None and task_version != task["updated_at"].isoformat():
+        raise RuleViolation("The brief has changed. Reload the task and review the new terms before bidding.")
     cur.execute("SELECT 1 FROM proposals WHERE task_id=%s AND freelancer_id=%s", (task_id, actor_id))
     if cur.fetchone():
         raise RuleViolation("Only one lifetime offer per freelancer and task is allowed.")
