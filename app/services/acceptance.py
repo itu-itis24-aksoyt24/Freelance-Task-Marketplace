@@ -54,6 +54,6 @@ def accept_in_transaction(cur, actor_id, task_id, proposal_id, *, version=None):
     cur.execute("UPDATE proposals SET status='accepted',updated_at=clock_timestamp() WHERE proposal_id=%s", (proposal_id,))
     cur.execute("UPDATE proposals SET status='rejected',updated_at=clock_timestamp() WHERE task_id=%s AND status='pending'", (task_id,))
     cur.execute("UPDATE tasks SET status='assigned',updated_at=clock_timestamp() WHERE task_id=%s", (task_id,))
-    append_event(cur, assignment_id, actor_id, "accepted")
-    append_event(cur, assignment_id, actor_id, "payment_created")
+    append_event(cur, assignment_id, "accepted")
+    append_event(cur, assignment_id, "payment_created")
     return assignment_id
