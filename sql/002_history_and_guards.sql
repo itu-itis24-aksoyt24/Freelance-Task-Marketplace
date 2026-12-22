@@ -9,8 +9,16 @@ CREATE VIEW event_transitions(event_type,old_state,new_state) AS VALUES
     ('payment_refunded','held','refunded');
 
 CREATE VIEW assignment_history AS
-    SELECT e.*,s.old_state,s.new_state
-    FROM assignment_events e JOIN event_transitions s USING(event_type);
+    SELECT e.event_id,e.assignment_id,e.event_type,
+           CASE WHEN e.event_type IN ('started','delivery')
+                THEN p.freelancer_id ELSE t.owner_id END AS actor_id,
+           e.note,e.delivery_url,e.related_delivery_id,e.created_at,
+           s.old_state,s.new_state
+    FROM assignment_events e
+    JOIN event_transitions s ON s.event_type=e.event_type
+    JOIN assignments a ON a.assignment_id=e.assignment_id
+    JOIN tasks t ON t.task_id=a.task_id
+    JOIN proposals p ON p.proposal_id=a.proposal_id;
 
 CREATE VIEW moderation_history AS
     SELECT m.*,r.target_user_id,r.target_task_id,s.old_state,s.new_state
