@@ -22,7 +22,11 @@
         {% if g.user and g.user.user_id==task.owner_id and not assignment %}
             <div class="actions">
                 {% if task.status in ("draft","open") %}
-                    <a class="button quiet" href="{{ url_for('market.edit_task',task_id=task.task_id) }}">Edit brief</a>
+                    {% if offers %}
+                        <span>Pending offers lock this brief. To change the terms, close it and post a new task.</span>
+                    {% else %}
+                        <a class="button quiet" href="{{ url_for('market.edit_task',task_id=task.task_id) }}">Edit brief</a>
+                    {% endif %}
                     {{ action(url_for('market.task_action',task_id=task.task_id,action='close'),'Close task','quiet') }}
                 {% endif %}
                 {% if task.status=="draft" %}
