@@ -148,7 +148,7 @@ def propose(task_id):
     with transaction() as cur:
         koray.create_proposal(
             cur, g.user["user_id"], task_id, request.form.get("price"), integer(request.form.get("days"), "Duration", 1, 3650),
-            request.form.get("message"),
+            request.form.get("message"), task_version=request.form.get("task_version", ""),
         )
     flash("Proposal submitted.")
     return redirect(url_for("market.task_detail", task_id=task_id))
