@@ -59,7 +59,7 @@ def perform_action(cur, actor_id, assignment_id, action, *, note=None, delivery_
         raise RuleViolation("A delivery reference is only allowed for a decision.")
 
     def event(kind, **values):
-        return append_event(cur, assignment_id, actor_id, kind, **values)
+        return append_event(cur, assignment_id, kind, **values)
 
     if action == "fund":
         if (state, payment) != ("accepted", "pending"):
