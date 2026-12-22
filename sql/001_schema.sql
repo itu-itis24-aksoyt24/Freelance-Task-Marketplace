@@ -74,7 +74,6 @@ CREATE TABLE assignment_events (
     event_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     assignment_id BIGINT NOT NULL REFERENCES assignments ON DELETE RESTRICT ON UPDATE RESTRICT,
     event_type VARCHAR(20) NOT NULL CHECK(event_type IN ('accepted','started','delivery','revision','completed','cancelled','payment_created','payment_held','payment_paid','payment_cancelled','payment_refunded')),
-    actor_id BIGINT NOT NULL REFERENCES users ON DELETE RESTRICT ON UPDATE RESTRICT,
     note TEXT CHECK(note IS NULL OR btrim(note)<>''),
     delivery_url VARCHAR(2048) CHECK(delivery_url IS NULL OR delivery_url ~* '^https?://[^[:space:]]+$'),
     related_delivery_id BIGINT UNIQUE,
@@ -134,7 +133,6 @@ CREATE INDEX tasks_owner_idx ON tasks(owner_id);
 CREATE INDEX task_search_date_idx ON tasks(status,is_hidden,category_id,published_at,task_id);
 CREATE INDEX task_search_budget_idx ON tasks(status,is_hidden,budget,task_id);
 CREATE INDEX proposal_freelancer_idx ON proposals(freelancer_id,status);
-CREATE INDEX event_actor_idx ON assignment_events(actor_id);
 CREATE INDEX event_timeline_idx ON assignment_events(assignment_id,event_id);
 CREATE INDEX reviews_recipient_idx ON reviews(reviewee_id);
 CREATE INDEX reports_reporter_idx ON reports(reporter_id);
