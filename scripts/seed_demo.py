@@ -101,8 +101,7 @@ def seed(dsn=None, cursor=None):
             assignmentids.append(a)
 
             def event(kind, time, note=None, related=None, url=None):
-                actor = u["freelancer"] if kind in ("started", "delivery") else u["client"]
-                return append_event(cur, a, actor, kind, note=note, related_delivery_id=related, delivery_url=url, created_at=time)
+                return append_event(cur, a, kind, note=note, related_delivery_id=related, delivery_url=url, created_at=time)
 
             event("accepted", accepted)
             event("payment_created", accepted)
