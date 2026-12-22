@@ -1,32 +1,34 @@
-# Current ER relationships
+# Conceptual ER diagram
 
-These relationships apply to the final ten-table implementation. See SCHEMA.md for keys and constraints.
+[Open the full-size Chen diagram](images/querycrew-er.svg) to zoom in. Each rectangle represents one entity. Diamonds show relationships, ellipses show attributes and underlines mark primary keys. A double line indicates required participation.
 
-| Parent | Child | Foreign key | Children per parent |
-|---|---|---|---|
-| users | tasks | owner_id | 0..N |
-| categories | tasks | category_id | 0..N |
-| users | proposals | freelancer_id | 0..N |
-| tasks | proposals | task_id | 0..N |
-| tasks | assignments | task_id UNIQUE | 0..1 |
-| proposals | assignments | proposal_id + task_id | 0..1 |
-| assignments | assignment_events | assignment_id | 2..N* |
-| users | assignment_events | actor_id | 0..N |
-| assignment_events | assignment_events | related_delivery_id | 0..1 decision |
-| users | profile_entries | user_id | 0..N |
-| assignments | reviews | assignment_id | 0..2 |
-| users | reviews | reviewer_id | 0..N |
-| users | reviews | reviewee_id | 0..N |
-| users | reports | reporter_id | 0..N |
-| users | reports | target_user_id [optional] | 0..N |
-| tasks | reports | target_task_id [optional] | 0..N |
-| reports | moderation_actions | report_id | 0..N* |
-| users | moderation_actions | admin_id | 0..N |
+![QueryCrew’s ten entities and their relationships](images/querycrew-er.svg)
 
-Every non-optional child FK refers to exactly one parent. Report target_user_id and target_task_id are optional individually but exactly one must be populated. Assignment-event related_delivery_id is optional generally and mandatory for revision/completion; it references the same assignment's latest outstanding delivery.
+## Reading the relationships
 
-`assignments.proposal_id` is unique and paired with task_id in its composite FK. Each task and proposal can have at most one assignment, including after cancellation.
+The range beside an entity tells how often one instance of that entity can participate. For example, one assignment has two or more events, while each event belongs to exactly one assignment.
 
-*The 2..N event minimum is established by the acceptance transaction and deferred consistency checks. Open report = zero actions; resolved = at least one, enforced by the moderation transaction and checked by audits. Reviews have a true maximum of two through the participant trigger and UNIQUE(assignment_id, reviewer_id).
+| Parent | Related rows per parent | Reference in the child |
+|---|---|---|
+| User | 0..N tasks as owner | `tasks.owner_id` |
+| Category | 0..N tasks | `tasks.category_id` |
+| User | 0..N proposals as freelancer | `proposals.freelancer_id` |
+| Task | 0..N proposals | `proposals.task_id` |
+| Task | 0..1 assignment | `assignments.task_id` |
+| Proposal | 0..1 assignment | `assignments.(proposal_id, task_id)` |
+| Assignment | 2..N events | `assignment_events.assignment_id` |
+| User | 0..N events as participant | `assignment_history.actor_id` in the view |
+| Delivery event | 0..1 revision or approval | `assignment_events.(related_delivery_id, assignment_id)` |
+| User | 0..N skills or portfolio entries | `profile_entries.user_id` |
+| Assignment | 0..2 reviews | `reviews.assignment_id` |
+| User | 0..N reviews written | `reviews.reviewer_id` |
+| User | 0..N reviews received | `reviews.reviewee_id` |
+| User | 0..N reports filed | `reports.reporter_id` |
+| User | 0..N reports against the account | `reports.target_user_id` |
+| Task | 0..N reports against the listing | `reports.target_task_id` |
+| Report | 0..N moderation actions | `moderation_actions.report_id` |
+| Administrator | 0..N actions taken | `moderation_actions.admin_id` |
 
-This restores the user-to-event actor relationship shown in submitted M2. No new entities are added. Payment changes affect state values/events, not relationship cardinalities.
+Every report has one target, either a user or a task. Every revision or approval refers to one earlier delivery for the same assignment. Other event types leave that reference empty.
+
+The same user can post tasks and submit proposals on other listings. The task owner and winning bidder determine the two participants in an agreement. [Schema notes](SCHEMA.md) explain how the database enforces these relationships.
