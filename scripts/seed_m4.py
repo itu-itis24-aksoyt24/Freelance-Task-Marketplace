@@ -52,6 +52,62 @@ def accounts(cur, now, password):
     return users
 
 
+def agreement(cur, number, item, client, winner, when, state):
+    worker, offer, price, days = winner
+    started = when + HOUR if state in ("in_progress", "submitted", "completed") else None
+    completed = when + 3*DAY if state == "completed" else None
+    cancelled = when + HOUR if state == "cancelled" else None
+    money = "held"
+    if completed:
+        money = "paid"
+    elif cancelled:
+        money = "refunded" if number < 290 else "cancelled"
+    elif state == "accepted" and number < 140:
+        money = "pending"
+    aid = insert(cur, """INSERT INTO assignments(task_id,proposal_id,agreed_amount,agreed_duration_days,
+                 status,payment_status,accepted_at,started_at,completed_at,cancelled_at)
+                 VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING assignment_id AS id""",
+                 (item, offer, price, days, state, money, when, started, completed, cancelled))
+
+    def event(kind, elapsed, **values):
+        return append_event(cur, aid, kind, created_at=when + elapsed, **values)
+
+    event("accepted", 0*HOUR)
+    event("payment_created", 0*HOUR)
+    if money in ("held", "refunded", "paid"):
+        event("payment_held", HOUR/2)
+    if cancelled:
+        event("cancelled", HOUR, note="The client cancelled before work started.")
+        event("payment_" + money, HOUR)
+    if not started:
+        return
+    event("started", HOUR)
+    # 50 completed, 10 in progress and 25 submitted agreements have a revision.
+    revision = number < 50 or 180 <= number < 190 or 240 <= number < 265
+    if revision:
+        first = event("delivery", 8*HOUR, note="Here is the first version for review.")
+        event("revision", 10*HOUR, related_delivery_id=first, note="Please update the credits and use the revised title.")
+    if state == "in_progress":
+        return
+    latest = event("delivery", DAY, note="Updated title and credits." if revision else "Files are ready for review.",
+                   delivery_url=f"https://example.com/deliveries/{aid}")
+    if completed:
+        event("completed", 3*DAY, related_delivery_id=latest)
+        event("payment_paid", 3*DAY)
+        # 50 pairs, 20 single reviews and 10 completed jobs awaiting feedback.
+        for sender, recipient, comment in [
+            (client, worker, "The delivery matched the brief and arrived on schedule."),
+            (worker, client, "Clear scope and helpful feedback during the project."),
+        ]:
+            if number >= 70 or (number >= 50 and sender == worker):
+                continue
+            rating = [5, 4, 5, 5, 3, 4, 5][number % 7]
+            if rating == 3:
+                comment = "The outcome was useful, although the scope took several messages to clarify."
+            cur.execute("""INSERT INTO reviews(assignment_id,reviewer_id,reviewee_id,rating,review_text,created_at)
+                        VALUES(%s,%s,%s,%s,%s,%s)""", (aid, sender, recipient, rating, comment, completed + HOUR))
+
+
 def listings(cur, users, categories, now, rng):
     ids = []
     states = ["completed"]*80 + ["accepted"]*100 + ["in_progress"]*60 + ["submitted"]*40 + ["cancelled"]*20
@@ -132,7 +188,7 @@ def listings(cur, users, categories, now, rng):
             agreement(cur, n, tid, owner, winner, decision, state)
     return ids
 
-#Code below belongs to the end of file insert your code above this line.
+
 def moderation(cur, users, tasks, now):
     admins = [users[5], *users[246:]]
     for kind in ("listing", "account"):
@@ -176,6 +232,8 @@ def moderation(cur, users, tasks, now):
                 }[action]
                 cur.execute("""INSERT INTO moderation_actions(report_id,admin_id,action_type,reason,created_at)
                             VALUES(%s,%s,%s,%s,%s)""", (report, admins[i % 5], action, explanation, at))
+
+
 def verify_distribution(cur):
     """Check the planned state mix before committing a new demonstration database."""
     cur.execute("""
